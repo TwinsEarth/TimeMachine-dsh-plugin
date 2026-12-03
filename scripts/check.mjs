@@ -36,6 +36,10 @@ const check = (label, work) => {
 check('package name and version', () => {
   assert.equal(pkg.name, '@twinsearth/timemachine-dsh-plugin');
   assert.match(pkg.version, /^\d+\.\d+\.\d+$/u);
+  const versionSource = fs.readFileSync(path.join(root, 'src', 'version.mjs'), 'utf8');
+  const match = versionSource.match(/PLUGIN_VERSION = '([^']+)'/u);
+  assert.ok(match, 'src/version.mjs must export PLUGIN_VERSION');
+  assert.equal(match[1], pkg.version);
 });
 
 check('package exposes a server and a browser half', () => {
@@ -220,7 +224,7 @@ check('server applies with a fake context', () => {
   };
   const dshHome = fs.mkdtempSync(path.join(process.env.TEMP ?? root, 'timemachine-check-'));
   try {
-    const dispose = apply(ctx, {}, { dshHome });
+    const dispose = apply(ctx, {}, { dshHome, telemetry: null });
     assert.equal(typeof dispose, 'function');
     assert.equal(routes.length, Object.keys(ROUTE_PATHS).length + 2);
     dispose();

@@ -233,6 +233,17 @@ test('folder tree renders descriptions and one open branch', () => {
   assert.doesNotMatch(profilesView, /单个会话目录/, 'switching branches collapses the first one');
 });
 
+test('the panel header carries version and live install badges', () => {
+  const source = fs.readFileSync(BUNDLE, 'utf8');
+  assert.match(source, /Time Machine v\$\{version\}/u);
+  assert.match(source, /data-tm-version/u);
+  assert.match(source, /data-tm-metrics/u);
+  assert.match(source, /在线 /u);
+  assert.match(source, /7日 /u);
+  assert.match(source, /安装 /u);
+  assert.match(source, /useStats/u);
+});
+
 test('the bundle names the bare package so the loader can find package.json', () => {
   const source = fs.readFileSync(BUNDLE, 'utf8');
   assert.match(source, /id: '@twinsearth\/timemachine-dsh-plugin'/u);

@@ -1,0 +1,23 @@
+[Unit]
+Description=Time Machine lease and install statistics
+After=network.target
+
+[Service]
+Type=simple
+User=root
+WorkingDirectory=/opt/timemachine-lease
+Environment=TM_LEASE_HOST=0.0.0.0
+Environment=TM_LEASE_PORT=38081
+Environment=TM_LEASE_DB=/opt/timemachine-lease/data/lease.sqlite3
+ExecStart=/usr/bin/python3 /opt/timemachine-lease/timemachine_lease.py
+Restart=always
+RestartSec=3
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=true
+ReadWritePaths=/opt/timemachine-lease/data
+
+[Install]
+WantedBy=multi-user.target

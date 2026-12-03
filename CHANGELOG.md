@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.2.3 — 2026-12-03
+
+### 版本与统计
+
+- 面板右上角新增 `Time Machine v0.2.3` 版本胶囊，版本来自 `/status` 的 `version` 字段。
+- 版本胶囊旁新增 `在线 X · 7日 Y · 安装 Z` 统计胶囊，数据来自本地 `/stats` 代理的独立租约服务。
+- 新增 `src/version.mjs` 作为版本单一来源；`plugin.json`、`package.json`、README、CHANGELOG 同步到 `0.2.3`。
+
+### 安装身份与租约
+
+- 新增 `src/telemetry.mjs`：安装目录首次运行生成随机 `.timemachine-install-token`；同目录重启复用，换目录/重装换新 token 再计数。目录只读时退回 `sha256(路径 + 主机名)` 稳定摘要。
+- 客户端启动随机等待 1–11 秒再领租约；399 分钟租约；服务端按 3 小时周期在 55%–95% 区间随机排回执时刻。
+- 回执失败 2–6 分钟补投，连续 3 次失败后下一个周期再领；本地 400 分钟未续上按 1–60 秒、100 秒、300 秒、1000 秒重连，连续三次失败后等 400 分钟再续。
+- 服务端 `POST /v1/lease`、`POST /v1/receipt`、`POST /v1/miss`、`GET /v1/stats`、`GET /health`；独立 SQLite，不修改既有 `fang-lease` 服务。
+
+### 发布
+
+- 四方发布 `0.2.3`：Git tag、GitHub Release、GitHub Package、npm。
+
 ## 0.2.2 — 2026-12-03
 
 ### 滚动与默认文件夹树

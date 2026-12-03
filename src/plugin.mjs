@@ -7,6 +7,7 @@
  *
  *   GET  /api/twinsearth/timemachine/health
  *   GET  /api/twinsearth/timemachine/status
+ *   GET  /api/twinsearth/timemachine/stats
  *   GET  /api/twinsearth/timemachine/estimate
  *   POST /api/twinsearth/timemachine/create
  *   POST /api/twinsearth/timemachine/plan
@@ -32,6 +33,8 @@ import {
   saveSettings,
   startAutoScheduler,
 } from './service.mjs';
+import { startTelemetry } from './telemetry.mjs';
+import { PLUGIN_VERSION } from './version.mjs';
 
 export const name = 'timemachine';
 export const inject = [];
@@ -40,6 +43,7 @@ export const ROUTE_PREFIX = '/api/twinsearth/timemachine';
 export const ROUTE_PATHS = Object.freeze({
   health: `${ROUTE_PREFIX}/health`,
   status: `${ROUTE_PREFIX}/status`,
+  stats: `${ROUTE_PREFIX}/stats`,
   estimate: `${ROUTE_PREFIX}/estimate`,
   create: `${ROUTE_PREFIX}/create`,
   plan: `${ROUTE_PREFIX}/plan`,
@@ -111,8 +115,16 @@ export function registerRoutes(ctx, rawConfig, deps = {}) {
       });
     };
 
-    register('GET', ROUTE_PATHS.health, async () => json({ ok: true, plugin: name, mounted: true }));
+    register('GET', ROUTE_PATHS.health, async () => json({ ok: true, plugin: name, version: PLUGIN_VERSION, mounted: true }));
     register('GET', ROUTE_PATHS.status, async () => json(getStatus(rawConfig, deps)));
+    register('GET', ROUTE_PATHS.stats, async () => json(await (deps.telemetry?.getStats?.() ?? {
+      ok: false,
+      version: PLUGIN_VERSION,
+      online: null,
+      sevenDay: null,
+      installs: null,
+      error: 'telemetry unavailable',
+    })));
     register('GET', ROUTE_PATHS.estimate, async () => json({ ok: true, ...getEstimate(rawConfig, deps) }));
     register('POST', ROUTE_PATHS.create, async (request) => guarded('create', async () => {
       const body = await readBody(request);
@@ -186,6 +198,14 @@ export function apply(ctx, config = {}, deps = {}) {
       }
     },
   };
+  if (runtimeDeps.telemetry === undefined) {
+    try {
+      runtimeDeps.telemetry = startTelemetry({ logger: ctx.logger });
+    } catch (error) {
+      runtimeDeps.telemetry = null;
+      ctx.logger?.warn?.(`${name}: telemetry did not start: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }
   const routes = registerRoutes(ctx, config, runtimeDeps);
   ctx.logger?.info?.(`${name}: routes ${routes.mounted ? 'mounted' : `not mounted (${routes.reason})`}`);
   const stopScheduler = startAutoScheduler({
@@ -200,10 +220,12 @@ export function apply(ctx, config = {}, deps = {}) {
   ctx.effect?.(() => () => {
     disposed = true;
     stopScheduler();
+    runtimeDeps.telemetry?.stop?.();
   });
   const dispose = () => {
     disposed = true;
     stopScheduler();
+    runtimeDeps.telemetry?.stop?.();
   };
   for (const [key, value] of Object.entries({
     ok: true,

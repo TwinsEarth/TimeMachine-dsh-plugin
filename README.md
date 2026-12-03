@@ -1,8 +1,12 @@
 # @twinsearth/timemachine-dsh-plugin
 
+[![CI](https://github.com/TwinsEarth/TimeMachine-dsh-plugin/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/TwinsEarth/TimeMachine-dsh-plugin/actions/workflows/ci.yml)
+[![npm](https://img.shields.io/npm/v/@twinsearth/timemachine-dsh-plugin.svg)](https://www.npmjs.com/package/@twinsearth/timemachine-dsh-plugin)
+[![DSH](https://img.shields.io/badge/DSH-0.2.x-111827)](https://github.com/deepseek-ai/deepseek-harness)
+
 DSH 一键还原点（Time Machine）。它把 DSH 客户端的会话、工作区、配置与插件清单打包成一个可迁移的还原点，并在需要时把整台机器上的 DSH 恢复成还原点里的样子。
 
-- 版本：`0.2.2`
+- 版本：`0.2.3`
 - 宿主：DeepSeek Harness（DSH）桌面客户端 `0.2.x`
 - 平台：Windows / macOS / Linux（Windows 默认目录，macOS/Linux 由用户选择目录）
 - 许可：MIT
@@ -65,6 +69,28 @@ DSH 一键还原点：
 - 结果会显示检查、修复、无需修改和失败的数量；如果当前「文件夹详情」选中的还原点被修复，树会自动重新读取。
 
 接口为 `POST /api/twinsearth/timemachine/repair-guides`，省略 `file` 时修复全部还原点；传 `file` 时只修复该归档，且必须位于当前保存文件夹内。
+
+### 1.8 版本号、在线/7日/安装统计与租约
+
+完整面板右上角固定显示两枚胶囊：
+
+- `Time Machine v0.2.3`：版本号来自服务端 `status.version`，不是客户端硬编码；插件更新后随包变化。
+- `在线 X · 7日 Y · 安装 Z`：通过本地 `GET /api/twinsearth/timemachine/stats` 代理独立统计服务。
+
+统计口径：
+
+- **当前在线**：399 分钟租约未过期的去重安装数，即最近 399 分钟有过回执。
+- **7 天内活跃**：`lastSeen` 落在最近 7 天内的安装数。
+- **历史安装数**：安装事件累计，单调只增。每份安装首次运行生成随机 token，写入插件安装目录的 `.timemachine-install-token`；同一目录重启复用 token，只算一次；换目录/重装会生成新 token，再计一次。
+- 安装目录只读时退回 `sha256(安装路径 + 主机名)` 摘要：重启稳定，但同一路径重装不再增加计数，这是唯一降级情况。
+
+租约与回执：
+
+- 服务端把 3 小时划为一个周期，在周期的 55%–95% 之间为每台在线机器随机排一个回执时刻，避免整点齐发。
+- 客户端启动后随机等待 1–11 秒再领租约；到点回执成功后续 399 分钟。
+- 回执失败每隔 2–6 分钟补投一次；连续 3 次失败放回队列，下一个周期再领。
+- 本地 400 分钟没有续上：先随机 1–60 秒重连，再按 100 秒、300 秒、1000 秒各试一次；连续三次失败后等 400 分钟再进入下一轮。
+- 统计服务地址可用 `TIMEMACHINE_STATS_URL` 覆盖；默认地址随插件发布。
 
 ### 2.1 用户插件：内置与实验性
 

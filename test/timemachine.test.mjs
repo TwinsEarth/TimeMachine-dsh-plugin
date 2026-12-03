@@ -430,11 +430,18 @@ test('mounts the HTTP routes on a Connection registry', async () => {
     const report = registerRoutes(ctx, { root: root.dir, profile: env.profile, autoEnabled: false }, { dshHome: env.home });
     assert.equal(report.mounted, true, report.reason);
     assert.ok(routes.has('GET /api/twinsearth/timemachine/status'));
+    assert.ok(routes.has('GET /api/twinsearth/timemachine/stats'));
 
     const statusResponse = await routes.get('GET /api/twinsearth/timemachine/status')({ method: 'GET' });
     const status = await statusResponse.json();
     assert.equal(status.ok, true);
+    assert.equal(status.version, '0.2.3');
     assert.equal(status.profile, env.profile);
+
+    const statsResponse = await routes.get('GET /api/twinsearth/timemachine/stats')({ method: 'GET' });
+    const stats = await statsResponse.json();
+    assert.equal(stats.ok, false);
+    assert.equal(stats.online, null);
 
     const createResponse = await routes.get('POST /api/twinsearth/timemachine/create')({
       method: 'POST',

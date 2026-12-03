@@ -6,6 +6,8 @@
 lib/index.js          Node 入口，re-export src/plugin.mjs
 lib/client.js         浏览器 bundle，注册三个 UI 槽位 + Windows 标题栏备用按钮
 src/plugin.mjs        Cordis apply / HTTP 路由 / 单操作互斥
+src/telemetry.mjs     安装 token、租约回执状态机、远程统计缓存
+src/version.mjs       面板与 health 共用的版本单一来源
 src/service.mjs       设置、状态、创建、计划、还原、导入、定时器
 src/point.mjs         还原点归档格式、创建、读取、列表、清理、导入
 src/guide-repair.mjs  已有还原点内的会话引导校验与重建
@@ -20,6 +22,25 @@ src/util/*            路径、哈希、原子写、安全文件名
 ```
 
 服务端只依赖 Node 标准库；客户端只依赖宿主提供的 `react`。
+
+## 1.1 安装身份与租约统计
+
+```
+插件安装目录/.timemachine-install-token   随机 token，首次运行生成
+        │
+        ├─ 同目录重启：复用 token，不重复计安装
+        ├─ 换目录/重装：新 token，再计一次
+        └─ 目录只读：sha256(路径 + 主机名) 回退（同路径重装不再计数）
+
+客户端启动 1–11 s
+  -> POST /v1/lease（token/version/platform/arch）
+  -> 服务端返回 399 分钟租约 + 3 小时周期 55%–95% 的随机 next_receipt_at
+  -> 到点 POST /v1/receipt，续租并排下一周期
+  -> 失败 2–6 分钟补投，连续 3 次失败下一周期再 claim
+  -> 本地 400 分钟未续上：1–60 s、100 s、300 s、1000 s 重连；仍失败等 400 分钟
+```
+
+统计服务是独立 Debian 12 + Python 标准库 + SQLite 服务（`server/timemachine_lease.py`，默认 `:38081`），不读写既有 `fang-lease` 的库或进程。`GET /v1/stats` 返回 `online`（399 分钟租约内去重安装）、`sevenDay`、`installs`（累计安装）。
 
 ## 2. 数据布局
 

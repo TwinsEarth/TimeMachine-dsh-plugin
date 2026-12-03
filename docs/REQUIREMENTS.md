@@ -92,7 +92,11 @@ node scripts/host-menu-patch.mjs --app-asar "D:\DSH\resources\app.asar" --restor
 - [ ] 重启 DSH 后点击「应用 -> 开发者工具 -> DSH一键还原点」验收
 - [ ] 第三方插件真实联网 latest 安装验收
 - [x] npm 与 GitHub 发布 `0.2.1`
-- [ ] npm 与 GitHub 发布 `0.2.2`
+- [x] npm 与 GitHub 发布 `0.2.2`
 - [ ] real DSH 面板滚动/拖动条与默认最新树的点击验收
 - [ ] 真实 DSH 面板绿色「一键修复会话引导」点击与结果验收
 - [ ] 插件管理器标题/详情在真实 DSH 中的渲染验收
+- [x] 版本号、在线/7日/安装统计胶囊（静态与协议测试通过）
+- [x] 399 分钟租约、3 小时随机回执、补投与 400 分钟重连（服务端单测 + 公网端到端通过）
+- [x] 独立租约服务部署到 Debian 12 `43.142.74.71:38081`（systemd `timemachine-lease`）
+- [ ] 四方发布 `0.2.3`（Git tag、GitHub Release、GitHub Package、npm）

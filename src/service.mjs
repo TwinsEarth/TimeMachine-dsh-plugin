@@ -29,6 +29,7 @@ import { planRestore, restorePoint } from './restore.mjs';
 import { normalizeRegistry } from './scan.mjs';
 import { atomicWriteJson, ensureDir, readJson } from './util/fs.mjs';
 import { profileDir, resolveDshHome } from './util/paths.mjs';
+import { PLUGIN_VERSION } from './version.mjs';
 
 export const DEFAULT_SETTINGS = Object.freeze({
   root: '',
@@ -198,6 +199,7 @@ export function getStatus(rawConfig, options = {}) {
   const registry = normalizeRegistry(readJson(path.join(dshHome, 'storages', 'workspace.json'), null));
   return {
     ok: true,
+    version: PLUGIN_VERSION,
     platform: process.platform,
     platform_label: process.platform === 'win32' ? 'Windows' : process.platform === 'darwin' ? 'macOS' : 'Linux',
     dsh_home: dshHome,

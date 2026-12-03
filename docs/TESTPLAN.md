@@ -174,6 +174,15 @@ npm run pack-check
 - 路由用例传 `file` 只修复指定归档，返回 `checked_points=1`、`unchanged_points=1`；全量扫描与失败归档报告待真实 UI 点击验收。
 - 真实 DSH 中点击绿色按钮、查看结果提示、选中归档被修复后结构树自动刷新仍待人工点击验收。
 
+### 3.13 0.2.3 版本、统计与租约（协议通过）
+
+- `npm test` 26/26、`npm run check` 27/27、`npm run pack-check` 33 个文件。
+- 客户端 `HeaderBadges` 显示 `Time Machine v0.2.3` 与 `在线 X · 7日 Y · 安装 Z`；`/stats` 失败时显示 `—`，不阻塞主面板。
+- `ensureInstallToken` 覆盖同目录稳定、不同目录换 token、只读路径回退 `sha256(path+hostname)`；`createTelemetry` 覆盖 stats 归一化、30 秒缓存和离线降级。
+- Debian 12 服务端 5 个单测通过：首次计数、同 token 不重复、回执排到下一周期、连续 3 次 miss 重排、迟到 claim 排到下一周期。
+- 公网 `43.142.74.71:38081` 已验证 `/health`、`/v1/lease`、`/v1/receipt`、`/v1/miss`、`/v1/stats`；测试 token 已清理，生产统计归零。
+- 真实 DSH 面板右上角显示、真实安装 token 落盘与 399 分钟续租仍待真机点击/长跑验收。
+
 ## 4. 待人工验收
 
 - 安装 tarball 到真实 DSH profile `desktop` 后：
@@ -203,7 +212,7 @@ npm run pack-check
 
 ## 5. 回归门槛
 
-- `npm test` 21/21 通过
+- `npm test` 26/26 通过
 - `npm run check` 27/27 通过
-- `npm run pack-check` tarball 内容符合 `files`（31 个文件）
+- `npm run pack-check` tarball 内容符合 `files`（33 个文件）
 - 任何失败先定位到具体断言，不通过放宽断言“修复”

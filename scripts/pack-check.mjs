@@ -41,6 +41,8 @@ const required = [
   'lib/client.js',
   'src/plugin.mjs',
   'src/service.mjs',
+  'src/telemetry.mjs',
+  'src/version.mjs',
   'src/point.mjs',
   'src/guide-repair.mjs',
   'src/restore.mjs',
@@ -59,6 +61,7 @@ for (const name of files) {
     assert.doesNotMatch(name, /^(?:test|scripts)\//u, `test-only file shipped: ${name}`);
   }
   assert.doesNotMatch(name, /(?:^|\/)\.credentials/u, `credential file shipped: ${name}`);
+  assert.doesNotMatch(name, /(?:^|\/)\.timemachine-install-token$/u, `install token shipped: ${name}`);
   assert.doesNotMatch(name, /(?:^|\/)node_modules\//u, `node_modules shipped: ${name}`);
   assert.doesNotMatch(name, /\.bak-/u, `backup file shipped: ${name}`);
 }
