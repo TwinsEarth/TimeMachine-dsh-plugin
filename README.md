@@ -1,2 +1,226 @@
-# TimeMachine-dsh-plugin
+# @twinsearth/timemachine-dsh-plugin
+
 DSH 一键还原点（Time Machine）。它把 DSH 客户端的会话、工作区、配置与插件清单打包成一个可迁移的还原点，并在需要时把整台机器上的 DSH 恢复成还原点里的样子。
+
+- 版本：`0.1.0`
+- 宿主：DeepSeek Harness（DSH）桌面客户端 `0.2.x`
+- 平台：Windows / macOS / Linux（Windows 默认目录，macOS/Linux 由用户选择目录）
+- 许可：MIT
+
+> 还原点默认是**明文** tar + zstd，包含会话正文、工作区路径和 DSH 配置。请把它放在受控目录，不要上传到公开网盘。账户凭据不在备份范围内。
+
+## 1. 功能
+
+### 1.1 一键还原点与定时还原点
+
+- 通用设置里的「DSH 一键还原点」行可以直接创建手动还原点。
+- 左侧「DSH 一键还原点」面板同样可以创建，还能设置每日自动还原点时间。
+- 自动还原点只会在 DSH 客户端运行时触发；DSH 未启动的时间段不会补跑。触发后会在 profile 的 `.timemachine/auto-slot.txt` 记录当天时间槽，避免同一分钟重复创建。
+
+### 1.2 手动与自动分开存储、分开显示
+
+```
+<root>/
+  manual/    手动还原点
+  auto/      自动还原点
+  imported/  从其他机器导入的还原点
+```
+
+三个目录互不混放，面板用三个页签分别显示。默认 `keepManual=2`、`keepAuto=2`：每类只保留最新两份，创建新点时自动清理更旧的点。
+
+### 1.3 导入其他机器的还原点
+
+面板「导入」选择一个 `.tar.zst`，文件会被复制进 `imported/`，源文件保留不动。导入时会校验归档结构、manifest 与文件摘要；损坏或不完整的归档会被拒绝。
+
+### 2.1 用户插件：内置与实验性
+
+还原点记录 `dsh.profile.bundles`、`dependencies` 与 `cordis.patch.yml` 的插件行，包含：
+
+- 内置插件（`@deepseek-ai/*`）
+- 实验性插件（`dsh-experimental-*`、`dsh-personalized-recommendations`）
+- 每个插件的启用/关闭状态（来自 patch 的 `disabled`）
+- 插件参数（`cordis.patch.yml` 中的配置原样随配置备份）
+
+插件清单会写进还原点详情，面板可以展开查看每个插件的类型、版本和启用状态。
+
+### 2.2 第三方插件：DSH 内手动触发，还原时联网安装 latest
+
+还原点只记录第三方插件的**名字和版本**，不默认保存安装包。在 DSH 面板里点「还原」后，确认弹窗会显示第三方插件数量，并提供一个默认勾选的「安装并还原第三方插件」：
+
+1. 用户手动确认还原时，优先使用 DSH 自带的 pnpm，对每个第三方插件执行 `add <name>@latest`。
+2. 找不到 DSH pnpm 时回退到系统 npm：`npm install --no-save <name>@latest`。
+3. 安装完成后写回还原点里的 `package.json` / `cordis.patch.yml`，恢复用户原来的插件配置；刚安装的版本号会保留在 `dependencies` 中，避免配置与磁盘版本互相矛盾。
+4. 正在执行还原的 `@twinsearth/timemachine-dsh-plugin` 自己不会被重装。
+5. 取消勾选「安装并还原第三方插件」时，只还原配置文件，不联网安装；适合先恢复会话、稍后手动装插件。
+
+如果希望离线还原，创建还原点时勾选「同时备份插件安装包」。勾选后会用 `npm pack` 把第三方插件打成 tarball 放进还原点；还原时优先安装这些 tarball，而不是联网取 latest。
+
+### 2.3 会话、文件与对话记录
+
+- Windows 默认根目录：`D:\ToFuture`
+- macOS / Linux：根目录为空，必须在面板里选择文件夹后才能创建还原点
+- 每个会话按 Session ID 建独立目录：
+
+```
+sessions/<project-key>/<encoded-session-id>/
+  session.v4.jsonl.zstd
+  RESTORE-GUIDE.json
+  RESTORE-GUIDE.md
+```
+
+`project-key` 与 Session ID 的编码规则和 DSH 自己一致，因此还原后 DSH 能直接按原路径找到会话。每个会话都会生成一份还原引导文件，记录来源机器、来源 DSH home、工作区、Session ID、文件摘要和还原步骤。
+
+会话日志是多 zstd frame 的追加文件。备份按原始字节保存，不解码、不重写；还原时只在跨平台路径变化时重写第一帧 header 的 `cwd`。
+
+附件库（`attachments/<version>/objects/`）默认全量备份；本机实测体积很小。附件与会话一起还原。
+
+### 2.4 默认不备份已归档会话
+
+面板的范围选项：
+
+| 选项 | 含义 |
+| --- | --- |
+| 活跃会话（默认） | 排除已归档会话 |
+| 所有会话 | 包含活跃与已归档 |
+| 已归档会话 | 只备份已归档会话 |
+
+默认值写入插件配置 `sessionScope: active`。
+
+### 2.5 一键还原后自动导入工作区并显示
+
+还原会写回：
+
+- `sessions/<project-key>/<encoded-session-id>/session.v4.jsonl.zstd`
+- 通过运行中的 `workspaceRegistry` 服务即时创建/复用工作区并 `attachSession`
+- 还原点里的 DSH 配置
+
+还原成功后，当前 DSH 不需要退出：工作区会立即出现在左侧列表，客户端会自动打开第一个还原会话。实测验证了两条路径：
+
+- 真实 198 个会话 / 6 个工作区导入：`live_registration.ok=true`、`restart_required=false`；
+- UI 单会话还原：页面直接跳到还原会话，标题显示工作区 `DS` 和真实会话标题。
+
+配置文件、插件开关与第三方插件列表在**下次启动** DSH 时生效；会话、附件和工作区是即时的，并通过宿主的 storage domain 自动落盘，重启后仍在。只有宿主没有提供 `workspaceRegistry` 服务，或实时注册因同名 Session ID 冲突失败时，才会提示“需要重启 DSH”，此时完全退出客户端（含后台进程）再启动即可。
+
+### 3. 保存并还原 DSH 配置（账户除外）
+
+备份范围：
+
+- `profiles/<profile>/package.json`
+- `profiles/<profile>/cordis.patch.yml`（通用配置、字体大小、自定义模型、插件参数）
+- `profiles/<profile>/cordis.yml`
+- `profiles/<profile>/pnpm-workspace.yaml`
+- `storages/*.json`（`workspace.json` 之外的 UI/状态文件）
+- `storages/workspace.json`（单独放进 `registry/`）
+
+明确排除：
+
+- `.credentials.yaml`、`.credentials.yaml.bak-*`
+- `.anonymous-user-id`
+- `xclient/`、`llm-deepseek/` 等账户/模型凭据目录
+- `node_modules/`
+- `*.bak-*`
+- `pnpm-lock.yaml`
+- 插件私有数据目录
+
+还原前会先把将被覆盖的文件复制到 `profiles/<profile>/.timemachine-backups/<timestamp>/`，写入后再校验 Session header 的 `id`/`cwd` 与工作区注册表；校验失败会回滚已写入的文件。
+
+### 4. UI 入口
+
+1. **DSH 通用设置**：`设置 -> 通用` 里新增「DSH 一键还原点」一行，可直接立即备份或打开完整面板。
+2. **左上角侧栏**：`sidebar.panellist` 顶部新增「DSH 一键还原点」项，位置在品牌行下方、会话列表上方。点击打开完整面板。
+3. **Windows 标题栏（纯插件备用入口）**：插件运行时在左上角「应用 / 编辑」右侧追加「DSH一键还原点」按钮，点击直接打开完整面板。它不需要改 `app.asar`；只在 DSH 桌面客户端存在 `[data-windows-menu]` 时生效，用浏览器打开 Web UI 不会显示。
+4. **原生应用菜单（需求 4.2 的精确入口）**：包内提供 `scripts/host-menu-patch.mjs`，在 DSH 的 `app.asar` 的「应用 -> 开发者工具」后插入「DSH一键还原点」，点击后调用插件暴露的 `window.__DSH_TIMEMACHINE_OPEN__()` 打开面板。
+
+原生菜单必须由宿主补丁实现，因为 DSH 桌面端的「应用」菜单由主进程硬编码（关于/检查更新/管理 dsh 命令/开发者工具/重启应用/退出），插件 API 没有“向应用菜单追加菜单项”的能力，`windowsMenu` IPC 也只接受 `application`/`edit` 两个菜单名。标题栏第三个按钮是纯插件的降级入口；如果要求严格出现在「应用 -> 开发者工具」下面，执行下面的补丁。本机真实客户端已执行；换一台机器部署时仍需执行一次。
+
+补丁命令（**必须先完全退出 DSH**，不能在客户端运行时改 `app.asar`）：
+
+```powershell
+# 检查状态
+node scripts/host-menu-patch.mjs --app-asar "D:\DSH\resources\app.asar" --check
+
+# 写入原生菜单（自动保留 app.asar.timemachine-backup）
+node scripts/host-menu-patch.mjs --app-asar "D:\DSH\resources\app.asar"
+
+# 需要撤销时
+node scripts/host-menu-patch.mjs --app-asar "D:\DSH\resources\app.asar" --restore
+```
+
+补丁器只修改 `lib/main.js` 的 `applicationItems()`，重建 asar 的 header/offset/integrity，支持 `--dry-run`、`--force`、`--check`、`--restore`。副本和本机真实 `D:\DSH\resources\app.asar` 均已验证：`--check` 返回 `patched:true`，备份 `app.asar.timemachine-backup` 已保留，`lib/main.js` 含 `id: "twinsearth-timemachine-menu-v1"` / `label: "DSH一键还原点"`。本机补丁前已完全退出 DSH；其他机器首次部署时仍需在退出 DSH 后执行上面的命令，菜单项才会出现。
+
+## 安装
+
+推荐使用 DSH 自带的插件管理器安装（会自动把包追加进 `dsh.profile.bundles`）：
+
+```powershell
+# 先在 DSH 客户端菜单「应用 -> 管理 dsh 命令」安装 CLI（如果尚未安装）
+dsh plugin --profile desktop add "file:E:\path\to\twinsearth-timemachine-dsh-plugin-0.1.0.tgz"
+```
+
+如果 `dsh` 不在 PATH，也可以直接用 profile 目录里的 pnpm 安装，但安装后必须手动把包名加入 `profiles/desktop/package.json` 的 `dsh.profile.bundles`，否则 Loader 不会加载：
+
+```json
+{
+  "dsh": {
+    "profile": {
+      "bundles": [
+        "@deepseek-ai/dsh-base",
+        "@deepseek-ai/dsh-web-app",
+        "@twinsearth/timemachine-dsh-plugin"
+      ]
+    }
+  }
+}
+```
+
+安装后重启 DSH 客户端。插件通过自己的 `cordis.patch.yml` 以 `- insert:` 方式挂到 Loader；不要手工把裸 `- id:` 加到 `cordis.patch.yml`，那样会因为 entry 不存在而被跳过。
+
+卸载：
+
+```powershell
+dsh plugin --profile desktop remove @twinsearth/timemachine-dsh-plugin
+```
+
+## 使用
+
+1. 打开 `设置 -> 通用 -> DSH 一键还原点`，或点击左上角「DSH 一键还原点」。
+2. Windows 首次默认使用 `D:\ToFuture`；macOS/Linux 点击「选择文件夹」。
+3. 勾选要备份的内容，点击「一键设置还原点」。
+4. 需要还原时，在手动/自动/导入页签选择还原点，点击「还原」。
+5. 在还原计划里确认工作区路径映射，点击「确认还原」。
+6. 还原完成后当前客户端会自动打开第一个还原会话；配置与插件列表在下次启动 DSH 时生效。若提示需要重启，再完全退出 DSH 后启动。
+
+## 开发
+
+```powershell
+npm test          # 单元与路由测试，使用临时 DSH home，不碰真实 profile
+npm run check     # 静态交付检查
+npm run pack-check
+```
+
+测试覆盖：手动/自动创建、范围选择、保留份数、计划与还原、跳过插件安装、导入、设置持久化、损坏归档拒绝、HTTP 路由挂载、客户端 bundle 槽位注册、运行中 `workspaceRegistry` 实时注册。真实客户端验收记录见 `docs/TESTPLAN.md`。
+
+## 数据与安全
+
+- 还原点是明文归档。会话正文、文件路径、插件配置都在里面。
+- 不备份账户凭据；不要把还原点提交到公开仓库。
+- 还原会覆盖当前 profile 的配置文件与会话目录。执行前会自动生成预还原副本。
+- 第三方插件从 npm 安装 latest，版本可能高于还原点记录；这是需求 2.2 的预期行为。需要严格复现版本时，请勾选「同时备份插件安装包」。
+
+## 故障排查
+
+| 现象 | 处理 |
+| --- | --- |
+| 面板打不开 | 确认 `lib/client.js` 存在，Loader 行 name 是裸包名；重启客户端 |
+| 设置里没有入口 | 确认 `@deepseek-ai/dsh-client-ui-settings-general` 已启用 |
+| 创建失败 `ROOT_REQUIRED` | macOS/Linux 先选择保存文件夹 |
+| 还原后看不到工作区 | 看提示：实时注册成功会自动打开会话；提示重启时完全退出 DSH 再启动 |
+| 提示同名 Session ID 冲突 | 目标 DSH 已有同一个 Session ID 的会话；还原点用于新机器/新工作区时不会出现。可先归档或移走旧会话再还原 |
+| 标题栏没有「DSH一键还原点」 | 该按钮只存在于 DSH 桌面客户端；用浏览器访问 Web UI 时没有 `[data-windows-menu]`。桌面端仍不出现时，改用侧栏入口或执行下面的原生菜单补丁 |
+| 原生菜单项不出现 | 目标机必须完全退出 DSH 后，对 `D:\DSH\resources\app.asar` 执行 `host-menu-patch.mjs` 并重启；只装插件不会自动改宿主菜单。本机真实 asar 已补丁，可用 `--check` 复核 |
+| 第三方插件安装失败 | 检查网络与 npm registry；可改用「同时备份插件安装包」离线还原 |
+| 还原点过大 | 改用「活跃会话」范围，或关闭附件备份 |
+
+## 版本
+
+见 [CHANGELOG.md](CHANGELOG.md)。

@@ -1,0 +1,81 @@
+# 需求对照表
+
+状态说明：**已实现** = 代码路径与自动化测试均存在；**宿主补丁** = 纯插件 API 没有该扩展点，由包内脚本修改 DSH 宿主后实现；**受限实现** = 宿主没有对应扩展点，仅提供等价入口并记录限制。
+
+| 编号 | 需求 | 状态 | 实现位置 | 验证 |
+| --- | --- | --- | --- | --- |
+| 1 | 主模块一键设置 DSH 还原点 | 已实现 | `lib/client.js` 的「一键设置还原点」；`src/service.mjs#createManual` | `test/timemachine.test.mjs` 创建用例；路由用例 |
+| 1 | 支持定时更新还原点 | 已实现 | `src/service.mjs#startAutoScheduler`；`src/plugin.mjs#apply` | `service persists settings...` |
+| 1.2 | 默认保存两份，手动/自动分开存储、分开显示 | 已实现 | `DEFAULT_SETTINGS.keepManual/keepAuto = 2`；`point.mjs#pruneCategory`；`manual/`、`auto/` | `prune keeps only the newest N points` |
+| 1.3 | 手动导入其他机器还原点 | 已实现 | `src/point.mjs#importRestorePoint`；`src/service.mjs#importPoint`；面板「导入」 | `imports a point into the imported store` |
+| 2.1 | 用户插件（内置/实验性）开启、关闭、参数配置 | 已实现 | `src/plugins.mjs#readProfilePlugins` 读取 bundles/rows/disabled；配置原文随 `cordis.patch.yml` 备份；`pluginInventory` 展示 | 创建用例断言 `status.plugins.user` 与实验性插件 |
+| 2.2 | 第三方插件列表，DSH 内由用户手动触发一键自动安装并还原 NPM latest，恢复原配置 | 已实现（真实网络安装待验收） | `lib/client.js` 还原计划弹窗「安装并还原第三方插件」勾选框，默认勾选，可取消；`src/plugins.mjs#reinstallPlugins`；`src/restore.mjs#restorePoint` 安装后重放 package.json 并保留新版本 | 临时 DSH 页面确认 2 个插件时显示勾选框且可切换；`restorePoint skips plugin installation...`；真机 11 个第三方插件清单；联网 latest 仅用假 runner 验证 |
+| 2.2 | 不保存安装包，可手动勾选同时备份安装包 | 已实现 | `includePluginPackages`；`packPluginTarballs`；还原优先 `file:` tarball | 默认 `false` 静态检查 |
+| 2.3 | 会话列表全部内容/文件/对话记录 | 已实现 | `src/point.mjs` 会话原字节 + 附件全量 | 真机 198 会话 / 16 附件 / 189 MB 实测 |
+| 2.3 | Windows 默认 `D:\ToFuture`，macOS/Linux 弹窗选择 | 已实现 | `src/point.mjs#defaultRoot`、`rootIsDefaultable`；UI 调 `__DSH_DIRECTORY_PICKER__` | `service persists settings` |
+| 2.3 | 每个会话按 Session ID 建子目录 | 已实现 | `sessions/<project-key>/<encodeSegment(id)>/` | 创建用例断言 `RESTORE-GUIDE` 数量与路径 |
+| 2.3 | 每个会话生成还原引导文件 | 已实现 | `RESTORE-GUIDE.json` + `.md` | 创建用例断言 guides = sessions |
+| 2.4 | 备份默认不选中已归档会话 | 已实现 | `sessionScope: active`；`selectSessions` | `selectSessions honours active, all and archived scopes` |
+| 2.5 | 一键还原时自动导入新 DSH 客户端工作区并显示 | 已实现 | `src/restore.mjs#registerRestoredWorkspaces` 通过运行中 `workspaceRegistry` 创建/复用工作区并 `attachSession`；`lib/client.js#openRestored` 刷新 sessions 后 `uiWorkspace.openSession` | 真实 API 198 会话 / 6 工作区 `live_registration.ok=true`、`restart_required=false`；UI 单会话还原后自动跳到真实会话 `OpenClaw 插件接线与端点实现`（工作区 `DS`） |
+| 3 | 保存/还原 DSH 全量配置（账户除外） | 已实现 | `src/scan.mjs#scanConfig`；`src/restore.mjs` 写回；凭据排除清单 | 计划+还原用例断言 `fontSize: 16` 与 `ui.json` |
+| 4.1 | 入口增加到 DSH 通用设置 | 已实现 | `settings.general.item` 槽位，id `timemachine-general` | 客户端 bundle 用例；临时真实宿主 UI 验收通过 |
+| 4.2 | 左上角（应用）下增加「DSH 一键还原点」 | **双入口**：纯插件标题栏备用按钮 + 宿主补丁原生菜单 | `lib/client.js#installCaptionEntry` 在 DSH 桌面端 `[data-windows-menu]` 的「应用 / 编辑」右侧追加按钮，点击打开面板；`scripts/host-menu-patch.mjs` 修改 `app.asar` 的 `applicationItems()`，在 `toggleDevTools` 后插入 `id: "twinsearth-timemachine-menu-v1"` | 标题栏按钮静态检查 + 临时 DSH 页面无宿主时不报错；`app.asar` 副本与本机真实 `D:\DSH\resources\app.asar` 均已 `patched:true`，备份 `app.asar.timemachine-backup` 已保留；其他机器仍需退出 DSH 后执行补丁命令；重启后菜单点击待验收 |
+
+## 4.2 的实现方式与宿主限制
+
+DSH 桌面端原生菜单由主进程 `D:\DSH\resources\app.asar` 内的 `applicationItems()` 硬编码，插件没有追加菜单项的 API；`DESKTOP_IPC.windowsMenu` 只接受 `application` / `edit` 两个菜单名。纯插件无法在「应用-开发者工具」下插入条目。
+
+因此提供两条路径：
+
+1. **纯插件备用按钮（无需改宿主）**：`lib/client.js#installCaptionEntry` 在 Windows 桌面客户端的 `[data-windows-menu]` open shadowRoot 里追加「DSH一键还原点」按钮。它位于「应用 / 编辑」右侧，不在「应用」下拉菜单内；浏览器 Web UI 没有该宿主节点，不会显示。
+2. **原生菜单补丁（精确入口）**：`scripts/host-menu-patch.mjs` 修改 `app.asar`，在「应用 -> 开发者工具」后插入「DSH一键还原点」。
+
+本包的 `scripts/host-menu-patch.mjs` 用宿主补丁实现精确入口：
+
+```powershell
+node scripts/host-menu-patch.mjs --app-asar "D:\DSH\resources\app.asar" --check
+node scripts/host-menu-patch.mjs --app-asar "D:\DSH\resources\app.asar"
+node scripts/host-menu-patch.mjs --app-asar "D:\DSH\resources\app.asar" --restore
+```
+
+补丁器会在 `toggleDevTools` 块后插入「DSH一键还原点」，重建 asar data section 的 offset、size、integrity 和 blocks，写入前保留 `app.asar.timemachine-backup`，写入后重新解析校验 marker。它默认检测 `DeepSeek Harness.exe` 进程，运行中拒绝写入，必须完全退出 DSH 后执行。
+
+已在 `E:\DBH\_tm-asar-test\app.asar` 副本和本机真实 `D:\DSH\resources\app.asar` 上完成 `patched:true` 与 `lib/main.js` marker 校验；真实 asar 补丁前已完全退出 DSH，备份为 `D:\DSH\resources\app.asar.timemachine-backup`。真实桌面菜单点击需重启 DSH 后验收；其他机器需执行同一命令。
+
+## P0 / P1 交付清单
+
+### P0（必须）
+
+- [x] 手动还原点创建
+- [x] 自动还原点与每日定时
+- [x] 手动/自动分离存储与显示
+- [x] 默认保留 2 份
+- [x] 导入其他机器还原点
+- [x] 会话按 Session ID 分目录 + 还原引导
+- [x] 默认排除归档会话
+- [x] 配置备份与还原（账户除外）
+- [x] 第三方插件 latest 重装（DSH 还原计划弹窗显式勾选「安装并还原第三方插件」后触发）
+- [x] 还原写入工作区注册表
+- [x] 还原后通过运行中 `workspaceRegistry` 即时导入并自动打开会话
+- [x] 通用设置入口 + 左上角侧栏入口
+- [x] 纯插件 Windows 标题栏备用按钮（`installCaptionEntry`；静态检查 + 浏览器无宿主不报错）
+- [x] 原生「应用-开发者工具」菜单补丁器（asar 副本验证）
+- [x] 预还原副本与失败回滚
+
+### P1（增强）
+
+- [x] 可选插件安装包离线还原
+- [x] 跨平台工作区路径映射
+- [x] 会话 header `cwd` 重写
+- [x] 插件参数只读预览
+- [x] 还原计划只读预览
+- [x] 真机 189 MB / 198 会话备份与隔离还原
+- [x] 静态交付检查与打包检查
+- [x] 临时真实宿主 UI 验收：设置行、侧栏入口、主面板、手动/自动创建、还原计划弹窗
+- [x] 临时真实宿主 UI 验收：还原后自动导入工作区并打开真实会话
+- [ ] 真实 `desktop` profile 安装验收（受“禁止碰 DSH 客户端 profile”红线限制；本轮在临时 `tmtest` profile 完成等价验收）
+- [ ] 真实 DSH 桌面客户端标题栏按钮出现/点击验收（本轮浏览器 Web UI 无 `[data-windows-menu]`，只做静态检查）
+- [x] 真实 `D:\DSH\resources\app.asar` 原生菜单补丁（已 `patched:true`，`app.asar.timemachine-backup` 已保留）
+- [ ] 重启 DSH 后点击「应用 -> 开发者工具 -> DSH一键还原点」验收
+- [ ] 第三方插件真实联网 latest 安装验收
+- [ ] npm 发布（按约定不主动执行）

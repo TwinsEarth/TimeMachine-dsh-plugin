@@ -1,0 +1,172 @@
+# 架构
+
+## 1. 分层
+
+```
+lib/index.js          Node 入口，re-export src/plugin.mjs
+lib/client.js         浏览器 bundle，注册三个 UI 槽位 + Windows 标题栏备用按钮
+src/plugin.mjs        Cordis apply / HTTP 路由 / 单操作互斥
+src/service.mjs       设置、状态、创建、计划、还原、导入、定时器
+src/point.mjs         还原点归档格式、创建、读取、列表、清理、导入
+src/restore.mjs       只读计划、事务式写入、预还原副本、回滚
+src/scan.mjs          会话/附件/配置扫描，凭据排除
+src/plugins.mjs       插件清单、pnpm/npm 重装、可选 tarball
+src/registry.mjs      工作区注册表合并
+src/session-log.mjs   多 frame zstd 会话日志读取与 header 重写
+src/archive/tar.mjs   ustar + GNU LongLink
+src/archive/zstd.mjs  zstd frame 扫描、压缩、解压
+src/util/*            路径、哈希、原子写、安全文件名
+```
+
+服务端只依赖 Node 标准库；客户端只依赖宿主提供的 `react`。
+
+## 2. 数据布局
+
+```
+<root>/
+  manual/restore-YYYYMMDD-HHMMSS.tar.zst
+  auto/restore-YYYYMMDD-HHMMSS.tar.zst
+  imported/restore-...tar.zst
+```
+
+归档内部：
+
+```
+RESTORE-POINT.json          还原点元数据（manifest）
+RESTORE-POINT.md            人读摘要
+sessions/<project-key>/<encoded-id>/session.v4.jsonl.zstd
+sessions/<project-key>/<encoded-id>/RESTORE-GUIDE.json
+sessions/<project-key>/<encoded-id>/RESTORE-GUIDE.md
+attachments/<version>/objects/<prefix>/<sha256>
+profiles/<profile>/package.json
+profiles/<profile>/cordis.patch.yml
+profiles/<profile>/cordis.yml
+profiles/<profile>/pnpm-workspace.yaml
+storages/<state>.json
+registry/workspace.json
+plugin-packages/<name>-<version>.tgz   （可选）
+```
+
+`project-key` 与 `encodeSegment` 与 DSH 的 `dsh-session-persistence-jsonl` 保持一致，保证还原后 DSH 能按原路径直接读取。
+
+## 3. 创建流程
+
+```
+service.createManual/createAuto
+  -> mergeSettings（profile 存储覆盖插件配置）
+  -> estimateRestorePoint（只读估算）
+  -> point.createRestorePoint
+       scanHome
+       selectSessions(scope)
+       逐个会话：读原字节 -> 校验 v4 header -> inspect zstd frames
+       写 sessions/... + RESTORE-GUIDE
+       附件全量
+       配置与状态（可选）
+       registry/workspace.json（可选）
+       插件清单（可选）
+       可选 npm pack 第三方插件
+       tar + zstd -> 临时文件 -> fsync -> rename
+       pruneCategory(keep)
+```
+
+## 4. 还原流程
+
+```
+service.plan -> restore.planRestore
+  读归档、校验每个文件 sha256
+  生成 workspaces 映射（source -> target）
+  计算 target_rel、header cwd 是否要重写
+  返回可 JSON 化的计划（buffer 用 non-enumerable 字段挂载）
+
+service.restore -> restore.restorePoint
+  可选：备份当前 package.json / cordis.patch.yml
+  可选：reinstallPlugins（仅当用户在还原计划弹窗勾选「安装并还原第三方插件」；pnpm add name@latest / npm fallback）
+  可选：用归档 package.json 覆盖，但保留刚安装版本
+  applyRestore
+    写 session / attachment / config
+    写前把已存在文件复制到 .timemachine-backups/<timestamp>/
+    live registry 可用时 skipRegistry=true，不直接写 workspace.json
+    校验 header id/cwd
+    失败 -> rollbackRestore
+  registerRestoredWorkspaces（workspaceRegistry）
+    resolveByPath / create 工作区
+    attachSession 每个还原会话
+    archiveSession / pinSession 还原归档与置顶
+    list() 复核工作区与 sessionIds
+  返回 display { action: 'open_session', session_id, workspace_id }
+```
+
+`lib/client.js` 的 `openRestored` 在 UI 还原成功后：
+
+1. `ctx.get('sessions')?.refresh()` 重新拉取 Host session list；
+2. 取 `result.display.session_id`；
+3. 以 350ms 退避重试 `ctx.get('uiWorkspace').openSession(sessionId)` 最多 4 次；
+4. 成功后 DSH 主视图直接切到还原会话；失败只 console.error，不把成功的文件还原标成失败。
+
+`uiWorkspace` 与 `sessions` 不加入硬 `inject`，避免某些宿主版本没有该服务时整个客户端模块不激活；用 `ctx.get(name)` 可选读取。`layout` 是 `main` 槽位注册与 `selectPanel` 必需，仍保留在 `inject`。
+
+## 5. 设置
+
+设置存储在 `profiles/<profile>/.timemachine/settings.json`，不写进还原点根目录。优先级：
+
+1. `settings.json` 中显式值
+2. 插件 `cordis.patch.yml` 的 `config`
+3. 代码默认值
+
+`root` 为空时：Windows 回退 `D:\ToFuture`；macOS/Linux 保持为空并要求用户选择。
+
+## 6. UI 槽位
+
+| 槽位 | id/key | 作用 |
+| --- | --- | --- |
+| `settings.general.item` | `timemachine-general` | 通用设置一行：立即备份 / 打开 |
+| `sidebar.panellist` | `timemachine` | 左上角侧栏入口 |
+| `main` | key `timemachine` | 完整面板 |
+
+`layout.selectPanel('timemachine')` 依赖 `main` 注册项的 `options.key === 'timemachine'`。客户端必须声明 `inject: ['slots', 'layout']`；缺少 `layout` 时 Cordis 会在访问 `ctx.layout` 时抛 `cannot get property "layout" without inject`，整个客户端模块不会激活。`uiWorkspace` / `sessions` 用 `ctx.get` 可选读取，不加入硬注入；直接属性访问 `ctx.uiWorkspace` 会抛 `cannot get property "uiWorkspace" without inject`，这也是 0.1.0 修复过的坑。
+
+除槽位外，`installCaptionEntry` 在 Windows 桌面客户端的 `[data-windows-menu]` open shadowRoot 里追加 `data-timemachine-caption` 按钮。宿主节点不存在（浏览器 Web UI）时用 `MutationObserver` 等 30 秒后静默放弃；组件卸载只移除自己追加的按钮，不碰宿主已有「应用 / 编辑」按钮。
+
+## 7. 并发与失败
+
+- 服务端所有写操作经过 `guarded` 单操作互斥；并发的第二个请求返回 409。
+- 归档写入先写临时文件再 rename，避免半成品被列为还原点。
+- 还原写入前生成预还原副本；校验失败回滚新增文件、删除新建空目录。
+- pnpm 安装失败时回滚 `package.json` / `cordis.patch.yml`；`node_modules` 可能处于部分更新状态，这是已知权衡，会在结果里返回 `stage: plugin-install`。
+
+## 8. 原生菜单补丁
+
+DSH 桌面端的「应用」菜单在 `app.asar` 的 `lib/main.js` 中由 `applicationItems()` 硬编码，插件 API 没有菜单贡献点。`scripts/host-menu-patch.mjs` 的处理：
+
+```
+读 app.asar header（pickle）
+定位 lib/main.js 的 toggleDevTools 块
+在其后插入 { id: "twinsearth-timemachine-menu-v1", label: "DSH一键还原点", click }
+click: 取 focused/first BrowserWindow -> show/focus -> executeJavaScript("window.__DSH_TIMEMACHINE_OPEN__?.()")
+重建 data section：重排所有 packed 文件 offset
+更新 lib/main.js 的 size / integrity.hash / blocks
+写 app.asar.timemachine-backup
+写后重新解析并校验 marker
+```
+
+它只修改 `lib/main.js` 的一个对象数组，不碰 `package.json`、preload、asar unpacked 文件。`--check` 可查看 `patched` 与运行中的 DSH 进程；`--restore` 从备份还原。运行中的 DSH 必须完全退出后再写真实 `app.asar`，否则拒绝执行。本机真实 `D:\DSH\resources\app.asar` 已应用补丁（`patched:true`，备份 `app.asar.timemachine-backup`）。
+
+### 8.1 纯插件标题栏入口
+
+`lib/client.js#installCaptionEntry(openPanel)` 是不改宿主的降级入口：
+
+```
+document.querySelector('[data-windows-menu]')
+  -> host.shadowRoot.querySelector('[role="menubar"]')
+  -> append <button role="menuitem" data-timemachine-caption>DSH一键还原点</button>
+click -> window.__DSH_TIMEMACHINE_OPEN__()
+```
+
+它复用 preload 为 shadowRoot 注入的 `button` 样式，只负责把按钮插在「编辑」之后；不替换「应用」菜单，也不调用 `windowsMenu` IPC。浏览器 Web UI 没有该 host，因此按钮不出现。该入口与 `host-menu-patch.mjs` 可以同时存在，互不冲突。
+
+## 9. 宿主限制
+
+- 原生「应用」菜单不能由插件追加，只能走 `host-menu-patch.mjs`；`sidebar.panellist` 是可用的纯插件左上角入口，Windows 桌面端标题栏按钮是第二个纯插件备用入口。
+- `require('electron').dialog` 在 DSH Host 进程不可用（Host 是 Node，不是 Electron 主进程），目录选择必须由客户端 `__DSH_DIRECTORY_PICKER__` 完成。
+- `storages/workspace.json` 不要直接写在运行中的 Host 上；会与内存 domain 冲突。实时还原必须走 `workspaceRegistry`，由宿主的 storage domain 自己落盘。临时 home 验证：live 创建的 `UI`、`UI5`、`UI6`、`DS` 等工作区已写入 `E:\DBH\_tm-dshhome\storages\workspace.json`，重启后可恢复。
+- `sessionPersistence.list()` 每次重新扫描 artifacts；同一 Session ID 出现在多个 project 目录时会报 duplicate 并拒绝 live attach。还原到已有同名会话的机器时需要覆盖或先移走旧会话。

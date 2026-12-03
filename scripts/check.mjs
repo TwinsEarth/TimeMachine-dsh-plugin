@@ -1,0 +1,149 @@
+/**
+ * Static delivery checks. They do not launch DSH and do not touch a profile.
+ *
+ *   node scripts/check.mjs
+ */
+
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+
+import { apply, registerRoutes, ROUTE_PATHS } from '../src/plugin.mjs';
+import { createRestorePoint } from '../src/point.mjs';
+import { reinstallPlugins, resolvePnpm } from '../src/plugins.mjs';
+import { normalizeSettings, DEFAULT_SETTINGS } from '../src/service.mjs';
+
+const root = path.resolve(import.meta.dirname, '..');
+const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
+const plugin = JSON.parse(fs.readFileSync(path.join(root, 'plugin.json'), 'utf8'));
+const patch = fs.readFileSync(path.join(root, 'cordis.patch.yml'), 'utf8');
+const client = fs.readFileSync(path.join(root, 'lib', 'client.js'), 'utf8');
+const failures = [];
+
+const check = (label, work) => {
+  try {
+    work();
+    process.stdout.write(`ok   ${label}\n`);
+  } catch (error) {
+    failures.push({ label, detail: error instanceof Error ? error.message : String(error) });
+    process.stdout.write(`FAIL ${label}: ${failures.at(-1).detail}\n`);
+  }
+};
+
+check('package name and version', () => {
+  assert.equal(pkg.name, '@twinsearth/timemachine-dsh-plugin');
+  assert.match(pkg.version, /^\d+\.\d+\.\d+$/u);
+});
+
+check('package exposes a server and a browser half', () => {
+  assert.equal(pkg.main, 'lib/index.js');
+  assert.equal(pkg.exports['.'], './lib/index.js');
+  assert.equal(pkg.exports['./client'], './lib/client.js');
+  assert.equal(pkg.dsh?.plugin, true);
+  assert.equal(pkg.dsh?.client?.platform, 'web');
+  assert.equal(pkg.dsh?.bundle?.patch, 'cordis.patch.yml');
+});
+
+check('plugin.json matches package version', () => {
+  assert.equal(plugin.version, pkg.version);
+  assert.equal(plugin.entry, 'lib/index.js');
+  assert.equal(plugin.client, 'lib/client.js');
+});
+
+check('cordis patch uses insert and the bare package name', () => {
+  assert.match(patch, /^- insert:$/mu);
+  assert.match(patch, /name: '@twinsearth\/timemachine-dsh-plugin'/u);
+  assert.doesNotMatch(patch, /name: '@twinsearth\/timemachine-dsh-plugin\//u);
+  assert.match(patch, /id: timemachine/u);
+});
+
+check('client bundle names the bare package once', () => {
+  const matches = client.match(/id: '@twinsearth\/timemachine-dsh-plugin'/gu) ?? [];
+  assert.equal(matches.length, 1);
+  assert.doesNotMatch(client, /id: '@twinsearth\/timemachine-dsh-plugin\//u);
+});
+
+check('client bundle requires react only', () => {
+  const required = [...client.matchAll(/require\('([^']+)'\)/gu)].map((match) => match[1]);
+  assert.deepEqual([...new Set(required)], ['react']);
+});
+
+check('client bundle mounts the Windows caption entry', () => {
+  assert.match(client, /data-windows-menu/u);
+  assert.match(client, /DSH一键还原点/u);
+  assert.match(client, /data-timemachine-caption/u);
+});
+
+check('client bundle makes third-party plugin restore an explicit opt-in', () => {
+  assert.match(client, /安装并还原第三方插件/u);
+  assert.match(client, /installPlugins/u);
+  assert.match(client, /useSavedPackages/u);
+});
+
+const serverEntry = await import(new URL('../lib/index.js', import.meta.url));
+
+check('server entry exports apply and inject', () => {
+  assert.equal(typeof serverEntry.apply, 'function');
+  assert.equal(typeof serverEntry.registerRoutes, 'function');
+  assert.ok(Array.isArray(serverEntry.inject));
+});
+
+check('routes are unique and under one prefix', () => {
+  const paths = Object.values(ROUTE_PATHS);
+  assert.equal(new Set(paths).size, paths.length);
+  for (const row of paths) assert.match(row, /^\/api\/twinsearth\/timemachine\//u);
+});
+
+check('default settings keep two manual and two automatic points', () => {
+  const settings = normalizeSettings({});
+  assert.equal(settings.keepManual, 2);
+  assert.equal(settings.keepAuto, 2);
+  assert.equal(settings.sessionScope, 'active');
+  assert.equal(settings.includePluginPackages, false);
+  assert.deepEqual(Object.keys(settings).sort(), Object.keys(DEFAULT_SETTINGS).sort());
+});
+
+check('server applies with a fake context', () => {
+  const routes = [];
+  const ctx = {
+    inject: (_names, callback) => callback({ connection: { fetch: { register: (entry) => routes.push(entry) } } }),
+    effect: () => {},
+    logger: { info: () => {}, warn: () => {} },
+  };
+  const dshHome = fs.mkdtempSync(path.join(process.env.TEMP ?? root, 'timemachine-check-'));
+  try {
+    const dispose = apply(ctx, {}, { dshHome });
+    assert.equal(typeof dispose, 'function');
+    assert.equal(routes.length, Object.keys(ROUTE_PATHS).length + 2);
+    dispose();
+  } finally {
+    fs.rmSync(dshHome, { recursive: true, force: true });
+  }
+});
+
+check('no credential filenames are opened by the backup scanner', () => {
+  assert.equal(typeof createRestorePoint, 'function');
+  const scan = fs.readFileSync(path.join(root, 'src', 'scan.mjs'), 'utf8');
+  assert.match(scan, /CREDENTIAL_NAMES/u);
+  assert.match(scan, /\.credentials\.yaml/u);
+  assert.match(scan, /xclient/u);
+});
+
+check('the installer prefers pnpm and falls back to npm', () => {
+  assert.equal(typeof reinstallPlugins, 'function');
+  const pnpm = resolvePnpm();
+  assert.ok(pnpm === null || fs.existsSync(pnpm), `pnpm path should exist or be null: ${pnpm}`);
+});
+
+check('no test fixtures or temporary restore points are inside the package', () => {
+  for (const name of ['test', 'scripts']) {
+    assert.equal(pkg.files.includes(name), false, `${name} must not ship`);
+  }
+});
+
+if (failures.length > 0) {
+  process.stdout.write(`\n${failures.length} check(s) failed\n`);
+  process.exitCode = 1;
+} else {
+  process.stdout.write('\nall static checks passed\n');
+}

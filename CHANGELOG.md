@@ -1,0 +1,55 @@
+# Changelog
+
+## 0.1.0 — 2026-12-03
+
+首个可交付版本。
+
+### 还原点
+
+- 手动还原点与自动还原点分开存储（`manual/`、`auto/`），面板分页显示。
+- 默认每类保留 2 份，创建新点时自动清理更旧的点。
+- 每日定时还原点，时间槽去重，DSH 重启不会重复创建。
+- 导入其他机器的还原点，复制到 `imported/`，源文件保留。
+- 归档校验、manifest 校验与逐文件 SHA-256 校验；损坏归档拒绝。
+
+### 备份范围
+
+- 活跃 / 所有 / 已归档三种会话范围，默认排除已归档会话。
+- 每个会话按 Session ID 建目录，保留原始多 frame zstd 日志，生成 `RESTORE-GUIDE.json` 与 `.md`。
+- 全量附件库备份。
+- DSH 配置：profile 的 `package.json`、`cordis.patch.yml`、`cordis.yml`、`pnpm-workspace.yaml`、`storages/*.json` 与工作区注册表。
+- 明确排除账户凭据、`node_modules`、lockfile、插件私有数据与 `.bak-*`。
+
+### 插件
+
+- 记录内置/实验性/第三方插件清单、版本、启用状态与 patch 配置。
+- 第三方插件只在用户于 DSH 还原计划弹窗中勾选「安装并还原第三方插件」并确认后处理；取消勾选则只还原配置，不联网安装。
+- 第三方插件还原时用 DSH 自带 pnpm 安装 `<name>@latest`，失败时回退 npm。
+- 可选保存插件安装包，离线还原优先使用 tarball。
+- 安装后保留刚安装的版本号，同时恢复用户原配置。
+- 不重装正在运行的 timemachine 插件自身。
+
+### 还原
+
+- 先只读计划，展示会话数、工作区映射、将安装的插件与将写入的文件。
+- 跨平台还原支持编辑工作区路径；会话 header 的 `cwd` 自动重写。
+- 写入前生成预还原副本；写入后校验 Session header 与工作区注册表，失败回滚。
+- 运行中通过 `workspaceRegistry` 即时创建/复用工作区并 `attachSession`，客户端自动打开第一个还原会话，`restart_required=false`；工作区由宿主 storage domain 自动落盘，重启后仍在。
+- 配置与第三方插件列表仍在下一次启动 DSH 时生效；只有实时注册不可用或同名 Session ID 冲突时才提示重启。
+
+### UI
+
+- DSH 通用设置新增「DSH 一键还原点」行。
+- 左上角侧栏新增「DSH 一键还原点」面板入口。
+- 完整面板：创建、自动计划、三个还原点页签、插件清单、详情、还原计划、路径映射。
+- 客户端显式声明 `slots` 与 `layout` 注入；`uiWorkspace` / `sessions` 用 `ctx.get` 可选读取，避免服务缺失导致整个客户端模块不激活。已在临时真实 DSH profile 中完成设置行、侧栏入口、手动/自动创建、还原计划弹窗和自动打开会话验收。
+- 还原计划弹窗新增「安装并还原第三方插件」勾选框：默认勾选，显示将联网安装的插件数量；取消后只还原配置。已在临时 DSH 页面验证勾选状态可切换。
+- 纯插件备用入口：Windows 桌面客户端运行时在左上角「应用 / 编辑」右侧追加「DSH一键还原点」按钮，点击打开面板；Web UI 无 `[data-windows-menu]` 时不显示。
+- 提供 `scripts/host-menu-patch.mjs`：在 DSH `app.asar` 的「应用 -> 开发者工具」后插入「DSH一键还原点」，点击调用 `window.__DSH_TIMEMACHINE_OPEN__()`。已在 `app.asar` 副本和本机真实 `D:\DSH\resources\app.asar` 应用（`patched:true`，备份 `app.asar.timemachine-backup` 已保留）；其他机器需退出 DSH 后执行一次补丁命令。
+
+### 已知限制
+
+- 原生「应用」菜单没有插件贡献点，必须用 `host-menu-patch.mjs` 修改宿主 `app.asar`；只安装插件不会自动出现菜单项。纯插件标题栏按钮是降级备用入口，不是「应用」菜单子项。
+- 标题栏备用按钮只在 DSH 桌面客户端的 Windows 标题栏存在时挂载；浏览器访问 Web UI 不会出现。
+- 自动还原点只在 DSH 客户端运行时触发，不补跑关机期间的时间槽。
+- 还原点默认是明文归档，不含账户凭据，但包含会话正文与路径。

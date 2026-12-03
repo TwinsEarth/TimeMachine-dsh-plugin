@@ -1,0 +1,28 @@
+# Bundle patch for @twinsearth/timemachine-dsh-plugin.
+#
+# The row names the bare package, not a subpath: the DSH client module system
+# identifies a client package by the specifier on its Loader row, and a subpath
+# resolves to no package.json, so lib/client.js would never be composed into
+# __DSH_BOOT__.
+#
+# `insert:` is required. A bare `- id: timemachine` is a non-insert patch that
+# replaces fields on an existing row; no earlier layer creates this id, so the
+# Loader would report "entry timemachine not found" and skip it.
+- insert:
+    - id: timemachine
+      name: '@twinsearth/timemachine-dsh-plugin'
+      config:
+        # Empty root: Windows resolves to D:\ToFuture; macOS/Linux must pick a folder in the UI.
+        root: ''
+        # Manual and automatic restore points are stored and shown separately.
+        autoEnabled: false
+        autoTime: '22:00'
+        keepManual: 2
+        keepAuto: 2
+        # active = exclude archived sessions; all = every session; archived = only archived.
+        sessionScope: active
+        includeConfig: true
+        includePlugins: true
+        includeSessions: true
+        includePluginPackages: false
+        profile: desktop

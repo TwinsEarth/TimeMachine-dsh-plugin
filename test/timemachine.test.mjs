@@ -1,0 +1,383 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import test from 'node:test';
+
+import { readArchive } from '../src/point.mjs';
+import { createRestorePoint, importRestorePoint, listCategory, pruneCategory, selectSessions } from '../src/point.mjs';
+import { planRestore, applyRestore, registerRestoredWorkspaces, restorePoint } from '../src/restore.mjs';
+import { createManual, getStatus, readSettings, saveSettings, writeSettings } from '../src/service.mjs';
+import { registerRoutes } from '../src/plugin.mjs';
+import { makeHome, makeTemp, writeProfile, writeRegistry } from './helpers.mjs';
+
+test('creates one manual point with sessions, guides, config and third-party list', async () => {
+  const env = makeHome();
+  const root = makeTemp('timemachine-root-');
+  try {
+    const result = await createRestorePoint({
+      dshHome: env.home,
+      root: root.dir,
+      kind: 'manual',
+      profile: env.profile,
+      sessionScope: 'active',
+      includeConfig: true,
+      includePlugins: true,
+      includeSessions: true,
+      keep: 2,
+    });
+    assert.equal(result.ok, true, result.detail);
+    assert.ok(fs.existsSync(result.file));
+    assert.equal(result.counts.sessions, 1, 'active scope must exclude the archived session');
+    assert.equal(result.counts.guides, 1);
+    assert.ok(result.counts.config >= 2);
+    assert.ok(result.counts.attachments >= 1);
+    assert.ok(result.point.plugins.some((row) => row.name === 'dshmarket'));
+    assert.ok(listCategory(root.dir, 'manual').length === 1);
+    assert.equal(listCategory(root.dir, 'auto').length, 0, 'manual and auto stores are separate');
+
+    const archive = readArchive(result.file);
+    assert.equal(archive.ok, true, archive.detail);
+    const sessionEntry = [...archive.map.keys()].find((name) => name.endsWith('session.v4.jsonl.zstd'));
+    assert.ok(sessionEntry, 'session file is stored under sessions/<project>/<session>/');
+    assert.ok(sessionEntry.startsWith('sessions/'));
+    assert.ok(archive.map.has(`${path.posix.dirname(sessionEntry)}/RESTORE-GUIDE.json`));
+    assert.ok(archive.map.has(`${path.posix.dirname(sessionEntry)}/RESTORE-GUIDE.md`));
+    assert.ok(archive.map.has('registry/workspace.json'));
+    assert.ok(archive.map.has('manifest.json'));
+    assert.ok(![...archive.map.keys()].some((name) => name.includes('.credentials')), 'credentials are excluded');
+  } finally {
+    env.temp.remove();
+    root.remove();
+  }
+});
+
+test('selectSessions honours active, all and archived scopes', () => {
+  const rows = [{ flags: { archived: false } }, { flags: { archived: true } }];
+  assert.equal(selectSessions(rows, 'active').length, 1);
+  assert.equal(selectSessions(rows, 'all').length, 2);
+  assert.equal(selectSessions(rows, 'archived').length, 1);
+});
+
+test('prune keeps only the newest N points in one store', async () => {
+  const env = makeHome();
+  const root = makeTemp('timemachine-prune-');
+  try {
+    for (let index = 0; index < 3; index += 1) {
+      const result = await createRestorePoint({
+        dshHome: env.home,
+        root: root.dir,
+        kind: 'auto',
+        profile: env.profile,
+        includeConfig: false,
+        includePlugins: false,
+        includeSessions: true,
+        includeAttachments: false,
+        keep: 2,
+        now: new Date(Date.now() + index * 1000),
+      });
+      assert.equal(result.ok, true, result.detail);
+    }
+    assert.equal(listCategory(root.dir, 'auto').length, 2);
+    assert.equal(pruneCategory(path.join(root.dir, 'auto'), 2).length, 0);
+  } finally {
+    env.temp.remove();
+    root.remove();
+  }
+});
+
+test('plans and applies a restore into a different DSH home', async () => {
+  const source = makeHome();
+  const target = makeHome({ workspacePath: path.join(makeTemp('timemachine-target-').dir, 'restored') });
+  const root = makeTemp('timemachine-restore-');
+  try {
+    const created = await createRestorePoint({
+      dshHome: source.home,
+      root: root.dir,
+      kind: 'manual',
+      profile: source.profile,
+      sessionScope: 'all',
+      includeConfig: true,
+      includePlugins: true,
+      includeSessions: true,
+      keep: 2,
+    });
+    assert.equal(created.ok, true, created.detail);
+
+    const plan = planRestore({
+      file: created.file,
+      dshHome: target.home,
+      profile: target.profile,
+      includeSessions: true,
+      includeConfig: true,
+      includePlugins: true,
+      pathMap: [{ from: source.workspacePath, to: target.workspacePath }],
+    });
+    assert.equal(plan.ok, true, plan.detail);
+    assert.equal(plan.sessions.length, 2);
+    assert.equal(plan.workspaces.length, 1);
+    assert.equal(plan.workspaces[0].target_path, target.workspacePath);
+    assert.equal(plan.will.config_files >= 2, true);
+    assert.equal(JSON.stringify(plan).includes('"buffer"'), false, 'plan JSON must not carry file buffers');
+
+    const applied = applyRestore(plan);
+    assert.equal(applied.ok, true, applied.detail);
+    for (const session of plan.sessions) {
+      const file = path.join(target.home, session.target_rel);
+      assert.ok(fs.existsSync(file), `restored ${session.session_id}`);
+    }
+    const registryText = fs.readFileSync(path.join(target.home, 'storages', 'workspace.json'), 'utf8');
+    const registered = JSON.parse(registryText);
+    const workspaceRows = Object.values(registered.tables.workspaces);
+    assert.ok(workspaceRows.some((row) => row.path === target.workspacePath && row.sessionIds.includes(source.sessionA)));
+    assert.ok(workspaceRows.some((row) => row.sessionIds.includes(source.sessionB)));
+    const restoredPatch = fs.readFileSync(path.join(target.home, 'profiles', target.profile, 'cordis.patch.yml'), 'utf8');
+    assert.match(restoredPatch, /fontSize: 16/u);
+    assert.ok(fs.existsSync(path.join(target.home, 'storages', 'ui.json')));
+    const sessionFile = path.join(target.home, plan.sessions[0].target_rel);
+    const headerLine = fs.readFileSync(sessionFile).toString('latin1');
+    assert.ok(headerLine.length > 0);
+  } finally {
+    source.temp.remove();
+    target.temp.remove();
+    root.remove();
+  }
+});
+
+test('restorePoint skips plugin installation when installPlugins is false and writes the workspace', async () => {
+  const source = makeHome();
+  const target = makeHome();
+  const root = makeTemp('timemachine-transaction-');
+  try {
+    const created = await createRestorePoint({
+      dshHome: source.home,
+      root: root.dir,
+      kind: 'manual',
+      profile: source.profile,
+      sessionScope: 'all',
+      includeConfig: true,
+      includePlugins: true,
+      includeSessions: true,
+      keep: 2,
+    });
+    assert.equal(created.ok, true, created.detail);
+    const result = await restorePoint({
+      file: created.file,
+      dshHome: target.home,
+      profile: target.profile,
+      includeSessions: true,
+      includeConfig: true,
+      includePlugins: true,
+      installPlugins: false,
+      pathMap: [{ from: source.workspacePath, to: target.workspacePath }],
+    });
+    assert.equal(result.ok, true, result.detail);
+    assert.equal(result.stage, 'restored');
+    assert.ok(result.pre_restore_dir && fs.existsSync(result.pre_restore_dir));
+  } finally {
+    source.temp.remove();
+    target.temp.remove();
+    root.remove();
+  }
+});
+
+test('restores through the live workspaceRegistry and returns a session to display', async () => {
+  const source = makeHome();
+  const target = makeHome();
+  const root = makeTemp('timemachine-live-registry-');
+  try {
+    const created = await createRestorePoint({
+      dshHome: source.home,
+      root: root.dir,
+      kind: 'manual',
+      profile: source.profile,
+      sessionScope: 'all',
+      includeConfig: false,
+      includePlugins: false,
+      includeSessions: true,
+      keep: 2,
+    });
+    assert.equal(created.ok, true, created.detail);
+
+    const rows = [];
+    const registry = {
+      async resolveByPath(candidate) {
+        return rows.find((row) => row.path === candidate);
+      },
+      async create(candidate, title) {
+        const row = {
+          id: `live-${rows.length + 1}`,
+          path: candidate,
+          title,
+          sessionIds: [],
+          async attachSession(sessionId) {
+            if (!this.sessionIds.includes(sessionId)) this.sessionIds.unshift(sessionId);
+          },
+          async detachSession(sessionId) {
+            this.sessionIds = this.sessionIds.filter((id) => id !== sessionId);
+          },
+        };
+        rows.push(row);
+        return row;
+      },
+      list() { return rows; },
+      async delete(id) {
+        const index = rows.findIndex((row) => row.id === id);
+        if (index >= 0) rows.splice(index, 1);
+      },
+      async archiveSession() {},
+      async pinSession() {},
+    };
+
+    const result = await restorePoint({
+      file: created.file,
+      dshHome: target.home,
+      profile: target.profile,
+      includeSessions: true,
+      includeConfig: false,
+      includePlugins: false,
+      installPlugins: false,
+      pathMap: [{ from: source.workspacePath, to: target.workspacePath }],
+      workspaceRegistry: registry,
+    });
+    assert.equal(result.ok, true, result.detail);
+    assert.equal(result.live_registration.ok, true, result.live_registration.detail);
+    assert.equal(result.restart_required, false);
+    assert.equal(result.display.action, 'open_session');
+    assert.ok([source.sessionA, source.sessionB].includes(result.display.session_id));
+    assert.equal(rows.length, 1);
+    assert.deepEqual(new Set(rows[0].sessionIds), new Set([source.sessionA, source.sessionB]));
+  } finally {
+    source.temp.remove();
+    target.temp.remove();
+    root.remove();
+  }
+});
+
+test('imports a point into the imported store without moving the source', async () => {
+  const env = makeHome();
+  const sourceRoot = makeTemp('timemachine-import-src-');
+  const targetRoot = makeTemp('timemachine-import-dst-');
+  try {
+    const created = await createRestorePoint({
+      dshHome: env.home,
+      root: sourceRoot.dir,
+      kind: 'manual',
+      profile: env.profile,
+      includeConfig: false,
+      includePlugins: false,
+      includeSessions: true,
+      keep: 2,
+    });
+    assert.equal(created.ok, true, created.detail);
+    const imported = importRestorePoint({ root: targetRoot.dir, file: created.file });
+    assert.equal(imported.ok, true, imported.detail);
+    assert.ok(fs.existsSync(created.file), 'import must not delete the source');
+    assert.ok(fs.existsSync(imported.file));
+    assert.equal(listCategory(targetRoot.dir, 'imported').length, 1);
+    assert.equal(listCategory(targetRoot.dir, 'manual').length, 0);
+  } finally {
+    env.temp.remove();
+    sourceRoot.remove();
+    targetRoot.remove();
+  }
+});
+
+test('service persists settings in the profile and reports both stores', async () => {
+  const env = makeHome();
+  const root = makeTemp('timemachine-service-');
+  try {
+    const saved = saveSettings({ root: root.dir }, { root: root.dir, autoEnabled: true, autoTime: '03:15', sessionScope: 'all' }, { dshHome: env.home });
+    assert.equal(saved.ok, true);
+    const stored = readSettings(env.home, env.profile);
+    assert.equal(stored.root, root.dir);
+    assert.equal(stored.autoEnabled, true);
+    assert.equal(stored.autoTime, '03:15');
+    assert.equal(stored.sessionScope, 'all');
+
+    const status = getStatus({ root: root.dir }, { dshHome: env.home });
+    assert.equal(status.ok, true);
+    assert.equal(status.settings.autoEnabled, true);
+    assert.equal(status.root, root.dir);
+    assert.equal(status.plugins.third_party.length >= 1, true);
+    assert.ok(status.plugins.user.some((row) => row.kind === 'experimental'));
+    assert.ok(status.plugins.user.some((row) => typeof row.config_yaml === 'string'));
+
+    const created = await createManual({ root: root.dir }, { dshHome: env.home });
+    assert.equal(created.ok, true, created.detail);
+    const after = getStatus({ root: root.dir }, { dshHome: env.home });
+    assert.equal(after.counts.manual, 1);
+    assert.equal(after.counts.auto, 0);
+  } finally {
+    env.temp.remove();
+    root.remove();
+  }
+});
+
+test('writeSettings rejects out-of-range values and drops unknown keys', () => {
+  const env = makeHome();
+  try {
+    const next = writeSettings(env.home, env.profile, { keepManual: 999, autoTime: '99:99', sessionScope: 'nope', evil: true });
+    assert.equal(next.keepManual, 2);
+    assert.equal(next.autoTime, '22:00');
+    assert.equal(next.sessionScope, 'active');
+    assert.equal('evil' in next, false);
+  } finally {
+    env.temp.remove();
+  }
+});
+
+test('a corrupted archive is rejected', async () => {
+  const root = makeTemp('timemachine-corrupt-');
+  try {
+    const file = path.join(root.dir, 'restore-bad.tar.zst');
+    fs.writeFileSync(file, Buffer.from('not a zstd frame'));
+    const plan = planRestore({ file, dshHome: root.dir });
+    assert.equal(plan.ok, false);
+    assert.equal(plan.reason_code, 'TIMEMACHINE_ARCHIVE_INVALID');
+  } finally {
+    root.remove();
+  }
+});
+
+test('mounts the HTTP routes on a Connection registry', async () => {
+  const env = makeHome();
+  const root = makeTemp('timemachine-routes-');
+  try {
+    const routes = new Map();
+    const ctx = {
+      inject: (_names, callback) => callback({ connection: { fetch: { register: (entry) => routes.set(`${entry.methods[0]} ${entry.path}`, entry.fetch) } } }),
+      logger: { info: () => {}, warn: () => {} },
+      effect: () => {},
+    };
+    const report = registerRoutes(ctx, { root: root.dir, profile: env.profile, autoEnabled: false }, { dshHome: env.home });
+    assert.equal(report.mounted, true, report.reason);
+    assert.ok(routes.has('GET /api/twinsearth/timemachine/status'));
+
+    const statusResponse = await routes.get('GET /api/twinsearth/timemachine/status')({ method: 'GET' });
+    const status = await statusResponse.json();
+    assert.equal(status.ok, true);
+    assert.equal(status.profile, env.profile);
+
+    const createResponse = await routes.get('POST /api/twinsearth/timemachine/create')({
+      method: 'POST',
+      json: async () => ({ kind: 'manual' }),
+    });
+    const created = await createResponse.json();
+    assert.equal(created.ok, true, created.detail);
+    assert.equal(created.kind, 'manual');
+    assert.ok(fs.existsSync(created.file));
+
+    const denied = await routes.get('POST /api/twinsearth/timemachine/restore')({ method: 'POST', json: async () => ({}) });
+    assert.equal(denied.status, 400);
+    assert.equal((await denied.json()).reason_code, 'TIMEMACHINE_CONFIRM_REQUIRED');
+
+    const saved = await routes.get('POST /api/twinsearth/timemachine/settings')({
+      method: 'POST',
+      json: async () => ({ autoEnabled: true, autoTime: '04:05' }),
+    });
+    assert.equal((await saved.json()).settings.autoEnabled, true);
+  } finally {
+    root.remove();
+    env.temp.remove();
+  }
+});
