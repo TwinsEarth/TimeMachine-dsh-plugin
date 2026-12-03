@@ -12,7 +12,7 @@
 ### 验证
 
 - `npm test` 37/37；`npm run check` 31/31；`npm run pack-check` 通过。
-- 未执行 npm/GitHub 发布；包已准备，等待确认。
+- GitHub 与 npm 发布 `0.2.8`（2026-12-04）：[GitHub Release](https://github.com/TwinsEarth/TimeMachine-dsh-plugin/releases/tag/v0.2.8) / [npm](https://www.npmjs.com/package/@twinsearth/timemachine-dsh-plugin/v/0.2.8)。
 
 ## 0.2.7 — 2026-12-04
 

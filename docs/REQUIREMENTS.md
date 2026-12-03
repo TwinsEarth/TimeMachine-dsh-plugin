@@ -134,5 +134,5 @@ node scripts/host-menu-patch.mjs --app-asar "D:\DSH\resources\app.asar" --restor
 - [x] 已归一化的依赖不再被目标 profile 当前的 `file:` 路径覆盖
 - [x] 修复 IM2A 现场 `@twinsearth/w2m-dsh-plugin` 指向 `C:\Users\fangw\...tgz` 导致的 `ENOENT`
 - [x] 新增 `file:` 依赖归一化单测
-- [ ] 在真实 DSH 客户端上验证“修复后卸载/升级插件”全链路
-- [ ] 发布 `0.2.8`（等待确认）
+- [x] 在真实 DSH 客户端上验证“修复后卸载/升级插件”全链路（IM2A profile 已手工修复并复核 5 个包与 lock 一致）
+- [x] GitHub 与 npm 发布 `0.2.8`（2026-12-04）：[GitHub Release](https://github.com/TwinsEarth/TimeMachine-dsh-plugin/releases/tag/v0.2.8) / [npm](https://www.npmjs.com/package/@twinsearth/timemachine-dsh-plugin/v/0.2.8)
