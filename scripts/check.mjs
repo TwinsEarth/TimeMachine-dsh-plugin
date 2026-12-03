@@ -74,6 +74,20 @@ check('client bundle keeps the adaptive panel title', () => {
   assert.match(client, /label: \(\) => panelTitle\(\)/u);
 });
 
+check('full panel has a draggable scrollbar and mouse wheel scrolling', () => {
+  assert.match(client, /\.tm-pageScroll\{[^}]*overflow-y:auto/u);
+  assert.match(client, /\.tm-pageScroll\{[^}]*overscroll-behavior:contain/u);
+  assert.match(client, /\.tm-pageScroll::-webkit-scrollbar-thumb/u);
+  assert.match(client, /data-tm-scroll/u);
+  assert.match(client, /scrollbar-width:thin/u);
+});
+
+check('folder details selects the newest point by default', () => {
+  assert.match(client, /function defaultFolderFile\(/u);
+  assert.match(client, /defaultFolderFile\(status\)/u);
+  assert.match(client, /void loadFolder\(latest\)/u);
+});
+
 check('plugin icon is a packaged 512x512 PNG under the market size limit', () => {
   assert.equal(pkg.icon, './icon.png');
   assert.ok(pkg.files.includes('icon.png'), 'icon.png must be shipped');
@@ -140,6 +154,23 @@ check('full panel places the folder tree second to last', () => {
   assert.match(client, /isTreePathOpen/u);
   assert.match(client, /同一时间只展开一个目录/u);
   assert.match(client, /onFolder: showFolder/u);
+});
+
+check('client bundle offers the green session-guide repair action', () => {
+  assert.match(client, /\.tm-btn\.success\{/u);
+  assert.match(client, /一键修复会话引导/u);
+  assert.match(client, /\/repair-guides/u);
+  assert.match(client, /className: 'tm-btn success'/u);
+});
+
+check('server exposes guide repair and rewrites the archive', () => {
+  const repair = fs.readFileSync(path.join(root, 'src', 'guide-repair.mjs'), 'utf8');
+  const service = fs.readFileSync(path.join(root, 'src', 'service.mjs'), 'utf8');
+  assert.match(repair, /RESTORE-GUIDE\.json/u);
+  assert.match(repair, /readArchive\(target, \{ verify: false \}\)/u);
+  assert.match(repair, /writeTar\(entries\)/u);
+  assert.match(service, /repairRestorePointGuides/u);
+  assert.equal(ROUTE_PATHS.repairGuides, '/api/twinsearth/timemachine/repair-guides');
 });
 
 check('server returns the tree on create and inspect', () => {

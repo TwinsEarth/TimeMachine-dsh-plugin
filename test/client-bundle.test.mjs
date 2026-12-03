@@ -100,6 +100,16 @@ test('the panel title follows macOS and Windows', () => {
   assert.equal(client.panelTitle('Linux x86_64'), 'DeepSeekHarness：一键还原点');
 });
 
+test('full panel wraps its body in a mouse-scrollable region', () => {
+  const createElement = (type, props, ...children) => ({ type, props: props ?? {}, children });
+  const client = loadClient(null, createElement);
+  const page = client.MainPage({});
+  assert.equal(page.props.className, 'tm-page');
+  const scroll = page.children[0];
+  assert.equal(scroll.props.className, 'tm-pageScroll');
+  assert.equal(scroll.props['data-tm-scroll'], 'true');
+});
+
 test('the sidebar entry auto-hides after 10 seconds and the caption after 30', () => {
   const jobs = [];
   let nextId = 1;
@@ -140,7 +150,7 @@ test('quick restore picks the newest local manual or automatic point', () => {
 
 test('folder details lists every healthy point and opens only one tree branch', () => {
   const client = loadClient();
-  const rows = client.allPointRows({
+  const status = {
     stores: {
       manual: { points: [{ file: 'manual.tar.zst', ok: true, point: { created_at: '2026-12-03T09:00:00Z', kind: 'manual' } }] },
       auto: { points: [{ file: 'auto.tar.zst', ok: true, point: { created_at: '2026-12-03T08:00:00Z', kind: 'auto' } }] },
@@ -149,8 +159,11 @@ test('folder details lists every healthy point and opens only one tree branch', 
         { file: 'broken.tar.zst', ok: false },
       ] },
     },
-  });
+  };
+  const rows = client.allPointRows(status);
   assert.deepEqual(Array.from(rows, (row) => row.file), ['imported.tar.zst', 'manual.tar.zst', 'auto.tar.zst']);
+  assert.equal(client.defaultFolderFile(status), 'imported.tar.zst');
+  assert.equal(client.defaultFolderFile({ stores: {} }), null);
   assert.equal(client.isTreePathOpen('', null), true);
   assert.equal(client.isTreePathOpen('sessions', 'sessions/project/session'), true);
   assert.equal(client.isTreePathOpen('profiles', 'sessions/project/session'), false);

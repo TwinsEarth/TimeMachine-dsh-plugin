@@ -13,6 +13,7 @@
  *   POST /api/twinsearth/timemachine/restore
  *   POST /api/twinsearth/timemachine/import
  *   POST /api/twinsearth/timemachine/inspect
+ *   POST /api/twinsearth/timemachine/repair-guides
  *   POST /api/twinsearth/timemachine/settings
  *   POST /api/twinsearth/timemachine/auto/run
  */
@@ -26,6 +27,7 @@ import {
   inspectPoint,
   pickerUnavailable,
   plan,
+  repairGuides,
   restore,
   saveSettings,
   startAutoScheduler,
@@ -44,6 +46,7 @@ export const ROUTE_PATHS = Object.freeze({
   restore: `${ROUTE_PREFIX}/restore`,
   import: `${ROUTE_PREFIX}/import`,
   inspect: `${ROUTE_PREFIX}/inspect`,
+  repairGuides: `${ROUTE_PREFIX}/repair-guides`,
   settings: `${ROUTE_PREFIX}/settings`,
   autoRun: `${ROUTE_PREFIX}/auto/run`,
 });
@@ -145,6 +148,13 @@ export function registerRoutes(ctx, rawConfig, deps = {}) {
       const body = await readBody(request);
       const result = inspectPoint(rawConfig, body, deps);
       return json(result, { status: result.ok ? 200 : 400 });
+    });
+    register('POST', ROUTE_PATHS.repairGuides, async (request) => {
+      const body = await readBody(request);
+      return guarded('repair-guides', async () => {
+        const result = repairGuides(rawConfig, body, deps);
+        return json(result, { status: result.ok ? 200 : 400 });
+      });
     });
     register('POST', ROUTE_PATHS.settings, async (request) => {
       const body = await readBody(request);

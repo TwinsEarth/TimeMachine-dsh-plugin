@@ -42,6 +42,7 @@ const required = [
   'src/plugin.mjs',
   'src/service.mjs',
   'src/point.mjs',
+  'src/guide-repair.mjs',
   'src/restore.mjs',
   'README.md',
   'CHANGELOG.md',

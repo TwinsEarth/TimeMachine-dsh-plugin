@@ -105,7 +105,7 @@ function workspaceFor(registry, session) {
   return { id: null, path: session.header?.cwd ?? null, title: null };
 }
 
-function guideFor(input) {
+export function guideFor(input) {
   return {
     schema: GUIDE_SCHEMA,
     session_id: input.session.session_id,
@@ -128,7 +128,7 @@ function guideFor(input) {
   };
 }
 
-function guideMarkdown(guide) {
+export function guideMarkdown(guide) {
   return [
     `# 会话还原引导：${guide.session_id}`,
     '',

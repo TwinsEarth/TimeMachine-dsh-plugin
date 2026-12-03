@@ -1,6 +1,6 @@
 {
   "name": "@twinsearth/timemachine-dsh-plugin",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "description": "DSH 一键还原点：手动/自动双还原点、会话与工作区完整备份、第三方插件 latest 重装、配置迁移与一键还原、一键修复会话引导。",
   "type": "module",
   "icon": "./icon.png",

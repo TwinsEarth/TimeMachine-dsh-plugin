@@ -8,6 +8,7 @@ lib/client.js         浏览器 bundle，注册三个 UI 槽位 + Windows 标题
 src/plugin.mjs        Cordis apply / HTTP 路由 / 单操作互斥
 src/service.mjs       设置、状态、创建、计划、还原、导入、定时器
 src/point.mjs         还原点归档格式、创建、读取、列表、清理、导入
+src/guide-repair.mjs  已有还原点内的会话引导校验与重建
 src/restore.mjs       只读计划、事务式写入、预还原副本、回滚
 src/scan.mjs          会话/附件/配置扫描，凭据排除
 src/plugins.mjs       插件清单、pnpm/npm 重装、可选 tarball
@@ -140,7 +141,7 @@ service.restore -> restore.restorePoint
 说明与边界      <- 最后
 ```
 
-`FolderDetails` 通过下拉框或还原点行的「文件夹」按钮切换目标文件。创建成功后，`POST /create` 的响应直接带 `tree`，UI 无需再次解包；已有还原点通过 `POST /inspect` 读取 `tree`。服务端由 `src/tree.mjs#buildPointTree` 将 `manifest.files` 与三个顶层文件合并成树，每个节点带 `path`、`type`、`description`、`bytes`、`files` 和 `children`。
+`FolderDetails` 通过下拉框或还原点行的「文件夹」按钮切换目标文件。创建成功后，`POST /create` 的响应直接带 `tree`，UI 无需再次解包；已有还原点通过 `POST /inspect` 读取 `tree`。首次打开面板时，`defaultFolderFile(status)` 从手动/自动/导入三个 store 取 `ok !== false` 且 `created_at` 最新的一条，自动调用 `loadFolder` 并展示结构树；`folderInitial` 只允许这次自动选择，用户后续清空或切换不会被覆盖。服务端由 `src/tree.mjs#buildPointTree` 将 `manifest.files` 与三个顶层文件合并成树，每个节点带 `path`、`type`、`description`、`bytes`、`files` 和 `children`。
 
 树的前端只保留一个 `expandedPath`。`isTreePathOpen(path, openPath)` 只展开该路径本身及其祖先链，因此同一时间只有一个分支；切换还原点会重置为根节点展开。
 
@@ -149,6 +150,20 @@ service.restore -> restore.restorePoint
 `lib/client.js#panelTitle()` 与 `sidebarLabel()` 共用 `isMacPlatform()`：完整面板 `h2`、`main` 槽位 label 使用 `DeepSeekHarness：一键还原点`（Windows）或 `DeepSeekHarness：时间机器`（macOS），侧栏入口仍用短标签。
 
 插件管理器读取包根的 `locale/en.json`、`locale/zh.json`：`meta.title` 提供显示标题，`meta.description` 提供五项能力说明，`meta.detail` 指向 `docs/DETAIL.en.md` / `docs/DETAIL.zh.md`。这些资源不参与运行时激活，`package.json#exports` 暴露 `./locale/*.json`，`files` 包含 `locale` 与 `docs`。
+
+### 6.3 面板滚动容器
+
+`MainPage` 输出 `div.tm-page > div.tm-pageScroll[data-tm-scroll=true][tabIndex=0] > div.tm-pageBody > RestorePointBody`。滚动由 `.tm-pageScroll` 的 `overflow-y:auto` 提供，因此鼠标滚轮、拖动原生滚动条、触控板与键盘 PageUp/PageDown 都使用浏览器原生行为；`overscroll-behavior:contain` 阻止滚动链传到宿主页面；`scrollbar-gutter:stable` 避免出现/消失滚动条时内容横向跳动。样式通过 `injectStyle` 注入，WebKit 下 thumb 最小高度 36px，Firefox 使用 `scrollbar-width:thin` 与 `scrollbar-color`。
+
+### 6.4 一键修复会话引导
+
+`POST /api/twinsearth/timemachine/repair-guides` 由 `src/service.mjs#repairGuides` 处理，实际修复在 `src/guide-repair.mjs`：
+
+1. `resolveRepairTargets(root)` 枚举 `manual/`、`auto/`、`imported/` 下的 `.tar.zst`；传 `file` 时只允许当前 root 内的归档。
+2. `readArchive(file, { verify:false })` 只做容器读取，随后 `verifyBackbone` 校验所有非引导文件的大小与 SHA-256。引导文件损坏或缺失是待修复状态，不阻止修复。
+3. 从 `manifest.files` 的 session 行和归档内实际 session 日志定位每个会话；以会话日志的字节长度和摘要为准，结合 `RESTORE-POINT.json` 的 `sessions` / `workspaces` 生成标准 `RESTORE-GUIDE.json` 与 `.md`。
+4. 只有引导内容或 manifest 引导行不一致时才重写；写入临时归档后调用正常 `readArchive` 完整校验，成功才原子替换原文件。会话日志、附件、配置与插件包原样保留。
+5. 新归档落盘后重写 sidecar；返回每个还原点的检查/修复/无需修改/失败状态。
 
 ## 7. 并发与失败
 

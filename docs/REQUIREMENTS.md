@@ -13,6 +13,9 @@
 | 1.6 | 单分支展开，其余折叠 | 已实现 | `FolderDetails` 单一 `expandedPath`；`isTreePathOpen` 只保留祖先链；切换还原点重置 | `folder details lists every healthy point and opens only one tree branch` |
 | 1.7 | 插件标题随系统自适应 | 已实现 | `lib/client.js#panelTitle`：Windows「DeepSeekHarness：一键还原点」、macOS「DeepSeekHarness：时间机器」；完整面板 `h2` 与 `main` 槽位 label 共用 | `the panel title follows macOS and Windows`；静态检查 `client bundle keeps the adaptive panel title` |
 | 1.8 | 插件详情五项能力 | 已实现 | `locale/zh.json` `meta.description` 与 `docs/DETAIL.zh.md`；`locale/en.json` / `docs/DETAIL.en.md` 为英文对照 | `plugin display metadata is localized and carries the five capabilities`；`pack-check` 包含 `locale` 与详情文档 |
+| 1.9 | 完整面板可拖动滚动条 + 鼠标滚轮 | 已实现 | `lib/client.js#MainPage` 的 `.tm-page > .tm-pageScroll > .tm-pageBody`；`overflow-y:auto`、`data-tm-scroll`、WebKit thumb 样式 | `full panel wraps its body in a mouse-scrollable region`；静态检查 `full panel has a draggable scrollbar and mouse wheel scrolling` |
+| 1.10 | 文件夹详情默认选中最新备份并展示树 | 已实现 | `defaultFolderFile(status)` 取健康还原点按 `created_at` 倒序第一条；`folderInitial` 首次加载后调用 `loadFolder` | `folder details lists every healthy point...` 断言 `defaultFolderFile`；静态检查 `folder details selects the newest point by default` |
+| 1.11 | 一键修复会话引导 | 已实现 | 创建卡片蓝色按钮下方绿色「一键修复会话引导」；`POST /repair-guides`；`src/guide-repair.mjs` 重建缺失/损坏/过期的 `RESTORE-GUIDE.json/.md`，替换前校验非引导文件并原子替换 | `repair rebuilds missing and stale session guides...`；路由用例断言 `checked_points/unchanged_points`；静态检查 `server exposes guide repair` |
 | 2.1 | 用户插件（内置/实验性）开启、关闭、参数配置 | 已实现 | `src/plugins.mjs#readProfilePlugins` 读取 bundles/rows/disabled；配置原文随 `cordis.patch.yml` 备份；`pluginInventory` 展示 | 创建用例断言 `status.plugins.user` 与实验性插件 |
 | 2.2 | 第三方插件列表，DSH 内由用户手动触发一键自动安装并还原 NPM latest，恢复原配置 | 已实现（真实网络安装待验收） | `lib/client.js` 还原计划弹窗「安装并还原第三方插件」勾选框，默认勾选，可取消；`src/plugins.mjs#reinstallPlugins`；`src/restore.mjs#restorePoint` 安装后重放 package.json 并保留新版本 | 临时 DSH 页面确认 2 个插件时显示勾选框且可切换；`restorePoint skips plugin installation...`；真机 11 个第三方插件清单；联网 latest 仅用假 runner 验证 |
 | 2.2 | 不保存安装包，可手动勾选同时备份安装包 | 已实现 | `includePluginPackages`；`packPluginTarballs`；还原优先 `file:` tarball | 默认 `false` 静态检查 |
@@ -69,6 +72,7 @@ node scripts/host-menu-patch.mjs --app-asar "D:\DSH\resources\app.asar" --restor
 - [x] 完整面板「文件夹详情」区与备份结构树（创建后自动展开，单分支）
 - [x] 插件标题随系统自适应（Windows / macOS）
 - [x] 插件管理器五项能力详情（locale + detail 文档）
+- [x] 一键修复会话引导（扫描全部还原点，重建缺失/损坏/过期引导）
 - [x] 预还原副本与失败回滚
 
 ### P1（增强）
@@ -88,4 +92,7 @@ node scripts/host-menu-patch.mjs --app-asar "D:\DSH\resources\app.asar" --restor
 - [ ] 重启 DSH 后点击「应用 -> 开发者工具 -> DSH一键还原点」验收
 - [ ] 第三方插件真实联网 latest 安装验收
 - [x] npm 与 GitHub 发布 `0.2.1`
+- [ ] npm 与 GitHub 发布 `0.2.2`
+- [ ] real DSH 面板滚动/拖动条与默认最新树的点击验收
+- [ ] 真实 DSH 面板绿色「一键修复会话引导」点击与结果验收
 - [ ] 插件管理器标题/详情在真实 DSH 中的渲染验收

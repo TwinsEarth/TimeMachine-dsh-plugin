@@ -24,6 +24,7 @@ import {
   selectSessions,
 } from './point.mjs';
 import { readProfilePlugins } from './plugins.mjs';
+import { repairRestorePointGuides, resolveRepairTargets } from './guide-repair.mjs';
 import { planRestore, restorePoint } from './restore.mjs';
 import { normalizeRegistry } from './scan.mjs';
 import { atomicWriteJson, ensureDir, readJson } from './util/fs.mjs';
@@ -374,9 +375,79 @@ export function pickerUnavailable(what) {
   };
 }
 
+/**
+ * Repair the RESTORE-GUIDE files inside every healthy restore point under the
+ * configured root. An explicit `body.file` limits the repair to one archive.
+ */
+export function repairGuides(rawConfig, body = {}, options = {}) {
+  const dshHome = resolveDshHome(options.dshHome ?? rawConfig?.dshHome);
+  const merged = mergeSettings(rawConfig, dshHome);
+  const root = effectiveRoot(merged);
+  if (root === '') return { ok: false, reason_code: CODES.ROOT_REQUIRED, detail: '请先选择还原点保存文件夹' };
+  const targets = resolveRepairTargets(root, body?.file);
+  if (!targets.ok) return targets;
+  if (targets.files.length === 0) {
+    return {
+      ok: true,
+      points: [],
+      checked_points: 0,
+      repaired_points: 0,
+      unchanged_points: 0,
+      failed_points: 0,
+      guides_repaired: 0,
+      detail: '没有可修复的还原点',
+    };
+  }
+  const points = targets.files.map((file) => {
+    try {
+      return repairRestorePointGuides(file);
+    } catch (error) {
+      return {
+        ok: false,
+        file,
+        reason_code: 'TIMEMACHINE_REPAIR_FAILED',
+        detail: error instanceof Error ? error.message : String(error),
+      };
+    }
+  });
+  const repaired = points.filter((row) => row.ok === true && row.changed === true).length;
+  const unchanged = points.filter((row) => row.ok === true && row.changed !== true).length;
+  const failed = points.filter((row) => row.ok !== true).length;
+  const guides = points.reduce((sum, row) => sum + (row.ok === true ? (row.guides_repaired ?? 0) : 0), 0);
+  const sessions = points.reduce((sum, row) => sum + (row.ok === true ? (row.sessions ?? 0) : 0), 0);
+  const detail = failed === points.length
+    ? `检查 ${points.length} 个还原点，全部失败`
+    : `检查 ${points.length} 个还原点：修复 ${repaired} 个（${guides} 份会话引导），无需修改 ${unchanged} 个${failed > 0 ? `，失败 ${failed} 个` : ''}`;
+  if (failed === points.length) {
+    return {
+      ok: false,
+      reason_code: 'TIMEMACHINE_REPAIR_FAILED',
+      detail,
+      points,
+      checked_points: points.length,
+      repaired_points: repaired,
+      unchanged_points: unchanged,
+      failed_points: failed,
+      guides_repaired: guides,
+      sessions,
+    };
+  }
+  return {
+    ok: true,
+    partial: failed > 0,
+    detail,
+    points,
+    checked_points: points.length,
+    repaired_points: repaired,
+    unchanged_points: unchanged,
+    failed_points: failed,
+    guides_repaired: guides,
+    sessions,
+  };
+}
+
 /** List one point's contents for the detail drawer. */
-export function inspectPoint(rawConfig, body, options = {}) {
-  const file = typeof body?.file === 'string' ? body.file.trim() : '';
+export function inspectPoint(rawConfig, body, options = {}) {  const file = typeof body?.file === 'string' ? body.file.trim() : '';
   if (file === '') return { ok: false, reason_code: 'TIMEMACHINE_FILE_REQUIRED', detail: 'body.file is required' };
   const row = inspectRestorePoint(file);
   if (!row.ok) return row;

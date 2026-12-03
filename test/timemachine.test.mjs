@@ -2,7 +2,10 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
+import zlib from 'node:zlib';
 
+import { writeTar } from '../src/archive/tar.mjs';
+import { repairRestorePointGuides } from '../src/guide-repair.mjs';
 import { readArchive, inspectRestorePoint } from '../src/point.mjs';
 import { createRestorePoint, importRestorePoint, listCategory, pruneCategory, selectSessions } from '../src/point.mjs';
 import { planRestore, applyRestore, registerRestoredWorkspaces, restorePoint } from '../src/restore.mjs';
@@ -354,6 +357,66 @@ test('a corrupted archive is rejected', async () => {
   }
 });
 
+test('repair rebuilds missing and stale session guides without touching session logs', async () => {
+  const env = makeHome();
+  const root = makeTemp('timemachine-repair-');
+  try {
+    const created = await createRestorePoint({
+      dshHome: env.home,
+      root: root.dir,
+      kind: 'manual',
+      profile: env.profile,
+      includeConfig: false,
+      includePlugins: false,
+      includeSessions: true,
+      includeAttachments: false,
+      keep: 2,
+    });
+    assert.equal(created.ok, true, created.detail);
+    const original = readArchive(created.file);
+    assert.equal(original.ok, true, original.detail);
+    const sessionRel = [...original.map.keys()].find((name) => name.endsWith('/session.v4.jsonl.zstd'));
+    assert.ok(sessionRel);
+    const guideDir = path.posix.dirname(sessionRel);
+    const jsonRel = `${guideDir}/RESTORE-GUIDE.json`;
+    const mdRel = `${guideDir}/RESTORE-GUIDE.md`;
+    const sessionBytes = Buffer.from(original.map.get(sessionRel));
+
+    // Simulate an imported/older point: JSON is gone and Markdown is stale.
+    const entries = original.entries
+      .filter((entry) => entry.name !== jsonRel)
+      .map((entry) => (entry.name === mdRel
+        ? { ...entry, data: Buffer.from('stale guide\n') }
+        : entry));
+    fs.writeFileSync(created.file, zlib.zstdCompressSync(writeTar(entries)));
+    fs.rmSync(`${created.file}.json`, { force: true });
+
+    const repaired = repairRestorePointGuides(created.file);
+    assert.equal(repaired.ok, true, repaired.detail);
+    assert.equal(repaired.changed, true);
+    assert.equal(repaired.sessions, 1);
+    assert.equal(repaired.guides_repaired, 1);
+
+    const after = readArchive(created.file);
+    assert.equal(after.ok, true, after.detail);
+    assert.ok(after.map.get(sessionRel).equals(sessionBytes), 'the session log must stay byte-for-byte identical');
+    const guide = JSON.parse(after.map.get(jsonRel).toString('utf8'));
+    assert.equal(guide.schema, 'twinsearth-timemachine-guide/1');
+    assert.equal(guide.session_id, created.point.sessions[0].session_id);
+    assert.equal(guide.session_file, sessionRel);
+    assert.equal(guide.sha256, after.manifest.files.find((row) => row.rel === sessionRel).sha256);
+    assert.match(after.map.get(mdRel).toString('utf8'), /会话还原引导/u);
+
+    const again = repairRestorePointGuides(created.file);
+    assert.equal(again.ok, true, again.detail);
+    assert.equal(again.changed, false);
+    assert.equal(again.guides_repaired, 0);
+  } finally {
+    env.temp.remove();
+    root.remove();
+  }
+});
+
 test('mounts the HTTP routes on a Connection registry', async () => {
   const env = makeHome();
   const root = makeTemp('timemachine-routes-');
@@ -390,6 +453,16 @@ test('mounts the HTTP routes on a Connection registry', async () => {
     assert.equal(inspected.ok, true, inspected.detail);
     assert.equal(inspected.tree.name, '还原点根目录');
     assert.ok(inspected.tree.children.some((node) => node.name === 'sessions'));
+
+    const repairResponse = await routes.get('POST /api/twinsearth/timemachine/repair-guides')({
+      method: 'POST',
+      json: async () => ({ file: created.file }),
+    });
+    const repaired = await repairResponse.json();
+    assert.equal(repaired.ok, true, repaired.detail);
+    assert.equal(repaired.checked_points, 1);
+    assert.equal(repaired.unchanged_points, 1);
+    assert.equal(repaired.repaired_points, 0);
 
     const denied = await routes.get('POST /api/twinsearth/timemachine/restore')({ method: 'POST', json: async () => ({}) });
     assert.equal(denied.status, 400);

@@ -13,7 +13,7 @@ npm run pack-check
 测试文件：
 
 - `test/timemachine.test.mjs`：11 项服务端/路由用例
-- `test/client-bundle.test.mjs`：8 项浏览器 bundle 用例（合计 19）
+- `test/client-bundle.test.mjs`：9 项浏览器 bundle 用例（合计 20）
 
 覆盖矩阵：
 
@@ -36,11 +36,12 @@ npm run pack-check
 | 15 | 第三方插件手动开关 | bundle 含「安装并还原第三方插件」、`installPlugins`、`useSavedPackages` |
 | 16 | 通用设置快捷入口 / 侧栏自适应 | bundle 含「立即备份」「一键还原」「打开完整面板」「时间机器」、`order: -100` |
 | 17 | 文件夹结构树 | 创建返回 `tree`；根目录、顶层文件、`sessions/`、中文说明与精确大小；`/inspect` 返回同一棵树 |
-| 18 | 单分支展开 | 所有健康还原点进入下拉框；`isTreePathOpen` 只展开目标路径与祖先链，其他分支折叠 |
+| 18 | 单分支展开 / 默认最新 | 所有健康还原点进入下拉框；`isTreePathOpen` 只展开目标路径与祖先链，其他分支折叠；`defaultFolderFile` 选创建时间最新的健康项，空 store 返回 `null` |
 | 19 | 树渲染 | 自定义 `createElement` 断言中文说明、文件大小、切换分支后旧分支折叠 |
 | 20 | 标题自适应 | `panelTitle('Win32')` 返回「DeepSeekHarness：一键还原点」，`panelTitle('MacIntel')` 返回「DeepSeekHarness：时间机器」；`main` 槽位 label 同步 |
+| 21 | 面板滚动容器 | `MainPage` 输出 `.tm-page > .tm-pageScroll[data-tm-scroll=true] > .tm-pageBody`；静态检查 `overflow-y:auto`、`overscroll-behavior:contain`、WebKit thumb 与 `scrollbar-width:thin` |
 
-> 矩阵按断言主题列出，部分用例同时覆盖多个主题；自动化用例总数为 19。
+> 矩阵按断言主题列出，部分用例同时覆盖多个主题；自动化用例总数为 20。
 
 ## 2. 零残留
 
@@ -158,6 +159,21 @@ npm run pack-check
 - `package.json` 暴露 `./locale/*.json`，`files` 包含 `locale`；`pack-check` 确认 30 个文件。
 - 插件管理器中的标题和详情渲染仍待在真实 DSH 中验收。
 
+### 3.11 0.2.2 滚动与默认最新树（静态通过，待真机点击）
+
+- `npm test` 21/21、`npm run check` 27/27、`npm run pack-check` 31 个文件。
+- `MainPage` 输出 `.tm-page > .tm-pageScroll[data-tm-scroll=true] > .tm-pageBody`；静态检查确认 `overflow-y:auto`、`overscroll-behavior:contain`、`scrollbar-width:thin` 与 WebKit thumb 规则存在。
+- `defaultFolderFile(status)` 从手动/自动/导入中选 `created_at` 最新的健康还原点；首次 status 到达且没有选中项时自动 `loadFolder`，`folderInitial` 保证只执行一次。
+- 真实 DSH 面板中的滚轮、拖动滚动条、默认树展开与切换仍待人工点击验收。
+
+### 3.12 0.2.2 一键修复会话引导（静态通过，待真机点击）
+
+- 创建卡片蓝色「一键设置还原点」下方新增绿色「一键修复会话引导」，调用 `POST /repair-guides`。
+- 测试删除一个会话的 `RESTORE-GUIDE.json`、把 `.md` 改成过期内容，再构造包含旧 manifest 的归档；修复后 `readArchive` 完整通过，JSON 的 `schema/session_id/session_file/sha256` 与归档一致，Markdown 重新生成。
+- 测试断言修复前后 `session.v4.jsonl.zstd` 字节完全一致；第二次修复 `changed=false`、`guides_repaired=0`，证明幂等且不重写健康归档。
+- 路由用例传 `file` 只修复指定归档，返回 `checked_points=1`、`unchanged_points=1`；全量扫描与失败归档报告待真实 UI 点击验收。
+- 真实 DSH 中点击绿色按钮、查看结果提示、选中归档被修复后结构树自动刷新仍待人工点击验收。
+
 ## 4. 待人工验收
 
 - 安装 tarball 到真实 DSH profile `desktop` 后：
@@ -168,6 +184,9 @@ npm run pack-check
   - 创建/还原按钮走真实 HTTP 路由
   - 创建完成后「文件夹详情」自动选中新还原点并显示树；多个还原点切换时只展开一个分支
   - 完整面板标题：Windows「DeepSeekHarness：一键还原点」，macOS「DeepSeekHarness：时间机器」
+  - 完整面板内容超出窗口时出现可拖动滚动条，鼠标滚轮只在面板内滚动，不带动宿主页面
+  - 首次打开「文件夹详情」时默认选中最新健康还原点并自动显示结构树；手动切换/清空后不被自动覆盖
+  - 创建卡片下方显示绿色「一键修复会话引导」；点击后返回检查/修复/无需修改/失败数量
   - 插件管理器详情显示五项能力，不再回退到包名
 - 真实 DSH 桌面客户端左上角标题栏：
   - 「应用 / 编辑」右侧出现「DSH一键还原点」
@@ -184,7 +203,7 @@ npm run pack-check
 
 ## 5. 回归门槛
 
-- `npm test` 19/19 通过
-- `npm run check` 23/23 通过
-- `npm run pack-check` tarball 内容符合 `files`（30 个文件）
+- `npm test` 21/21 通过
+- `npm run check` 27/27 通过
+- `npm run pack-check` tarball 内容符合 `files`（31 个文件）
 - 任何失败先定位到具体断言，不通过放宽断言“修复”

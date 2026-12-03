@@ -2,7 +2,7 @@
 
 DSH 一键还原点（Time Machine）。它把 DSH 客户端的会话、工作区、配置与插件清单打包成一个可迁移的还原点，并在需要时把整台机器上的 DSH 恢复成还原点里的样子。
 
-- 版本：`0.2.1`
+- 版本：`0.2.2`
 - 宿主：DeepSeek Harness（DSH）桌面客户端 `0.2.x`
 - 平台：Windows / macOS / Linux（Windows 默认目录，macOS/Linux 由用户选择目录）
 - 许可：MIT
@@ -34,7 +34,7 @@ DSH 一键还原点（Time Machine）。它把 DSH 客户端的会话、工作�
 
 ### 1.4 文件夹详情
 
-完整面板倒数第二个区块是「文件夹详情」：创建或导入完成后，自动选中新还原点并读取归档结构；也可以从下拉框或还原点行的「文件夹」按钮切换。树按真实路径展示 `manifest.json`、`README.txt`、`RESTORE-POINT.json`、`sessions/`、`attachments/`、`profiles/` 等目录，右侧逐项给出中文说明和文件大小。同一时间只展开一个目录，切换还原点时会重置展开状态。
+完整面板倒数第二个区块是「文件夹详情」：创建或导入完成后，自动选中新还原点并读取归档结构；首次打开面板时，默认选中当前最新的健康还原点（手动/自动/导入统一按创建时间倒序）。也可以从下拉框或还原点行的「文件夹」按钮切换。树按真实路径展示 `manifest.json`、`README.txt`、`RESTORE-POINT.json`、`sessions/`、`attachments/`、`profiles/` 等目录，右侧逐项给出中文说明和文件大小。同一时间只展开一个目录，切换还原点时会重置展开状态。
 
 ### 1.5 标题与插件详情
 
@@ -50,6 +50,21 @@ DSH 一键还原点：
 4.配置迁移与一键还原
 5.一键修复会话引导
 ```
+
+### 1.6 滚动与浏览
+
+完整面板内容放在独立滚动容器中，内容超出窗口时出现可拖动的纵向滚动条，并直接响应鼠标滚轮；滚动只在面板内部生效，不会带动宿主页面。键盘聚焦面板后也可用 PageUp/PageDown、Home/End 滚动。
+
+### 1.7 一键修复会话引导
+
+创建卡片里蓝色「一键设置还原点」下方新增绿色「一键修复会话引导」。点击后会扫描当前保存文件夹下手动、自动、导入三个存储中的全部还原点，逐个校验每个会话目录里的 `RESTORE-GUIDE.json` 与 `RESTORE-GUIDE.md`：
+
+- 会话日志必须先通过完整性与摘要校验；会话日志或清单损坏的归档不会被改写，只在结果里报告失败。
+- 引导缺失、JSON 损坏、session ID/工作区/文件摘要与归档不一致、Markdown 过期时，从归档清单和 `RESTORE-POINT.json` 重新生成。
+- 只替换需要修复的归档；替换前先在临时文件写入并完整读回校验，成功后原子替换，原会话日志保持字节级不变。
+- 结果会显示检查、修复、无需修改和失败的数量；如果当前「文件夹详情」选中的还原点被修复，树会自动重新读取。
+
+接口为 `POST /api/twinsearth/timemachine/repair-guides`，省略 `file` 时修复全部还原点；传 `file` 时只修复该归档，且必须位于当前保存文件夹内。
 
 ### 2.1 用户插件：内置与实验性
 
@@ -174,16 +189,16 @@ node scripts/host-menu-patch.mjs --app-asar "D:\DSH\resources\app.asar" --restor
 ```powershell
 # 先在 DSH 客户端菜单「应用 -> 管理 dsh 命令」安装 CLI（如果尚未安装）
 # 从 npm 安装（推荐）
-dsh plugin --profile web add @twinsearth/timemachine-dsh-plugin@0.2.1
+dsh plugin --profile web add @twinsearth/timemachine-dsh-plugin@0.2.2
 
 # 桌面客户端 profile 名为 desktop 时
-dsh plugin --profile desktop add @twinsearth/timemachine-dsh-plugin@0.2.1
+dsh plugin --profile desktop add @twinsearth/timemachine-dsh-plugin@0.2.2
 ```
 
 离线安装可使用 GitHub Release 或本地 tarball：
 
 ```powershell
-dsh plugin --profile desktop add "file:E:\path\to\twinsearth-timemachine-dsh-plugin-0.2.1.tgz"
+dsh plugin --profile desktop add "file:E:\path\to\twinsearth-timemachine-dsh-plugin-0.2.2.tgz"
 ```
 
 如果 `dsh` 不在 PATH，也可以直接用 profile 目录里的 pnpm 安装，但安装后必须手动把包名加入 `profiles/desktop/package.json` 的 `dsh.profile.bundles`，否则 Loader 不会加载：
@@ -215,9 +230,10 @@ dsh plugin --profile desktop remove @twinsearth/timemachine-dsh-plugin
 1. 打开 `设置 -> 通用 -> DSH 一键还原点`，或点击左上角「时间机器 / 一键还原点」。
 2. Windows 首次默认使用 `D:\ToFuture`；macOS/Linux 点击「选择文件夹」。
 3. 勾选要备份的内容，点击「一键设置还原点」。
-4. 需要还原时，在手动/自动/导入页签选择还原点，点击「还原」。
-5. 在还原计划里确认工作区路径映射，点击「确认还原」。
-6. 还原完成后当前客户端会自动打开第一个还原会话；配置与插件列表在下次启动 DSH 时生效。若提示需要重启，再完全退出 DSH 后启动。
+4. 需要修复旧还原点里的会话引导时，点击同一卡片下方的绿色「一键修复会话引导」。
+5. 需要还原时，在手动/自动/导入页签选择还原点，点击「还原」。
+6. 在还原计划里确认工作区路径映射，点击「确认还原」。
+7. 还原完成后当前客户端会自动打开第一个还原会话；配置与插件列表在下次启动 DSH 时生效。若提示需要重启，再完全退出 DSH 后启动。
 
 ## 开发
 
@@ -227,7 +243,7 @@ npm run check     # 静态交付检查
 npm run pack-check
 ```
 
-测试覆盖：手动/自动创建、范围选择、保留份数、计划与还原、跳过插件安装、导入、设置持久化、损坏归档拒绝、HTTP 路由挂载、客户端 bundle 槽位注册、侧栏入口 10 秒自动隐藏与标题栏按钮 30 秒自动隐藏、标题随系统自适应、locale 五项详情、文件夹结构树与单分支展开、运行中 `workspaceRegistry` 实时注册。真实客户端验收记录见 `docs/TESTPLAN.md`。
+测试覆盖：手动/自动创建、范围选择、保留份数、计划与还原、跳过插件安装、导入、设置持久化、损坏归档拒绝、HTTP 路由挂载、客户端 bundle 槽位注册、侧栏入口 10 秒自动隐藏与标题栏按钮 30 秒自动隐藏、标题随系统自适应、locale 五项详情、文件夹结构树与单分支展开、会话引导修复、运行中 `workspaceRegistry` 实时注册。真实客户端验收记录见 `docs/TESTPLAN.md`。
 
 ## 数据与安全
 
