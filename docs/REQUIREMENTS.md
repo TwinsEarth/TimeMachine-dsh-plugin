@@ -99,4 +99,5 @@ node scripts/host-menu-patch.mjs --app-asar "D:\DSH\resources\app.asar" --restor
 - [x] 版本号、在线/7日/安装统计胶囊（静态与协议测试通过）
 - [x] 399 分钟租约、3 小时随机回执、补投与 400 分钟重连（服务端单测 + 公网端到端通过）
 - [x] 独立租约服务部署到 Debian 12 `43.142.74.71:38081`（systemd `timemachine-lease`）
-- [ ] 四方发布 `0.2.3`（Git tag、GitHub Release、GitHub Package、npm）
+- [x] 四方发布 `0.2.3`（Git tag、GitHub Release、GitHub Package、npm）
+- [x] GitHub Actions CI（Linux/Windows/macOS matrix；SHA-256 仓库使用 `git init --object-format=sha256` 后检出）
