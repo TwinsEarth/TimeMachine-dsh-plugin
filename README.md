@@ -6,7 +6,7 @@
 
 DSH 一键还原点（Time Machine）。它把 DSH 客户端的会话、工作区、配置与插件清单打包成一个可迁移的还原点，并在需要时把整台机器上的 DSH 恢复成还原点里的样子。
 
-- 版本：`0.2.6`
+- 版本：`0.2.7`
 - 宿主：DeepSeek Harness（DSH）桌面客户端 `0.2.x`
 - 平台：Windows / macOS / Linux（Windows 默认目录，macOS/Linux 由用户选择目录）
 - 许可：MIT
@@ -74,7 +74,7 @@ DSH 一键还原点：
 
 完整面板右上角固定显示两枚胶囊：
 
-- `Time Machine v0.2.6`：版本号来自服务端 `status.version`，不是客户端硬编码；插件更新后随包变化。
+- `Time Machine v0.2.7`：版本号来自服务端 `status.version`，不是客户端硬编码；插件更新后随包变化。
 - `在线 X · 7日 Y · 安装 Z`：通过本地 `GET /api/twinsearth/timemachine/stats` 代理独立统计服务。
 
 统计口径：
@@ -292,6 +292,7 @@ npm run pack-check
 | 还原/导入提示「本机没有该存储盘」 | 还原点来自另一台机器，工作区路径在 `D:` / `E:` 等本机不存在的盘。按红字提示修改工作区文件夹后再确认；不要强行使用不存在的盘符 |
 | 第三方插件安装失败 | 现在只显示黄色提示「安装失败，请自行手动安装！」，不会中断会话/配置还原；失败插件不会再写入还原后的 `package.json` / `dsh.profile.bundles`，按提示手动安装后再启用 |
 | 还原后 DSH 报 `cannot resolve profile bundle` | 0.2.6 起会从 `package.json` 与 `cordis.patch.yml` 移除本机未安装的第三方插件条目，并在黄色提示中列出；若现有 profile 已被旧版本写坏，用还原前的 `.timemachine-backups` 回滚，或按缺失包逐个安装 |
+| 安装/卸载插件报 `ERR_PNPM_MINIMUM_RELEASE_AGE_VIOLATION` | 0.2.7 起还原会合并 `pnpm-workspace.yaml` 的 `minimumReleaseAgeExclude`，并按本机 `node_modules` 为已安装第三方插件补精确 `name@version`；旧版本已写出的 profile 可手动补 `name@version` 后重试 |
 | 插件因 DSH 版本不兼容被跳过 | 插件声明了 `engines.dsh`（或 DSH peer 依赖），当前客户端版本不满足。升级 DSH 或换兼容版本插件后重试；该插件不会阻塞其余还原 |
 | 还原点过大 | 改用「活跃会话」范围，或关闭附件备份 |
 

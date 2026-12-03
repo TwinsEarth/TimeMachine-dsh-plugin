@@ -126,6 +126,15 @@ check('plugin compatibility is checked before installation', () => {
   assert.match(installer, /安装失败，请自行手动安装！/u);
 });
 
+check('restore merges the pnpm minimumReleaseAge allowlist', () => {
+  const plugins = fs.readFileSync(path.join(root, 'src', 'plugins.mjs'), 'utf8');
+  const restore = fs.readFileSync(path.join(root, 'src', 'restore.mjs'), 'utf8');
+  assert.match(plugins, /export function mergeWorkspaceReleaseExcludes/u);
+  assert.match(plugins, /minimumReleaseAgeExclude/u);
+  assert.match(restore, /mergeWorkspaceReleaseExcludes/u);
+  assert.match(restore, /pnpm-workspace\.yaml/u);
+});
+
 check('Windows application menu patch keeps the restore-point item visible', () => {
   const menuPatch = fs.readFileSync(path.join(root, 'scripts', 'host-menu-patch.mjs'), 'utf8');
   assert.match(menuPatch, /DSH一键还原点/u);

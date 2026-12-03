@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.2.7 — 2026-12-04
+
+### 修复还原后 pnpm 供应链 allowlist 拦截插件安装/卸载
+
+- 还原 `pnpm-workspace.yaml` 时不再原样覆盖目标 profile 的 `minimumReleaseAgeExclude`：保留归档策略，同时合并目标 profile 当前 allowlist。
+- 按目标 profile 的 `node_modules` 实际版本，为每个已安装第三方插件补精确 `name@version`；避免 lockfile 中 `fang 3.12.3`、`timemachine 0.2.3` 等新版本被 24 小时 `minimumReleaseAge` 策略拦住。
+- 修复 `ERR_PNPM_MINIMUM_RELEASE_AGE_VIOLATION` 导致插件管理器“卸载失败”的根因；allowlist 变更写入黄色 `plugin_warnings`，便于确认补了哪些版本。
+- 保持 0.2.6 的 `package.json` / `cordis.patch.yml` 清洗逻辑不变；配置-only 还原同样执行 allowlist 合并。
+
+### 验证
+
+- `npm test` 36/36；`npm run check` 31/31；`npm run pack-check` 通过。
+- 新增 `mergeWorkspaceReleaseExcludes` 单测（精确版本补齐、当前 allowlist 保留、幂等）和 `restorePoint` 配置-only 集成测试。
+- GitHub 与 npm 双通道发布 `0.2.7`（2026-12-04）。
+
 ## 0.2.6 — 2026-12-04
 
 ### 修复还原后 DSH profile 无法启动

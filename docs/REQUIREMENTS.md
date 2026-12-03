@@ -118,3 +118,12 @@ node scripts/host-menu-patch.mjs --app-asar "D:\DSH\resources\app.asar" --restor
 - [x] `installPlugins:false` 的配置-only 还原不再写入归档中的未安装插件依赖
 - [ ] 在已被旧版本写坏的 profile 上验证回滚/修复后的真实 DSH 启动与卸载
 - [x] GitHub 与 npm 发布 `0.2.6`（2026-12-04）：[GitHub Release](https://github.com/TwinsEarth/TimeMachine-dsh-plugin/releases/tag/v0.2.6) / [npm](https://www.npmjs.com/package/@twinsearth/timemachine-dsh-plugin/v/0.2.6)
+
+### 0.2.7 pnpm 供应链 allowlist 兼容
+
+- [x] 还原 `pnpm-workspace.yaml` 时合并目标 profile 当前 `minimumReleaseAgeExclude`，不再原样覆盖
+- [x] 按目标 `node_modules` 实际版本为已安装第三方插件补精确 `name@version`
+- [x] 修复 `ERR_PNPM_MINIMUM_RELEASE_AGE_VIOLATION` 拦截插件安装/卸载
+- [x] 配置-only 还原同样执行 allowlist 合并
+- [ ] 在真实 DSH 客户端上验证“还原后直接卸载插件”全链路
+- [x] GitHub 与 npm 发布 `0.2.7`（2026-12-04）：[GitHub Release](https://github.com/TwinsEarth/TimeMachine-dsh-plugin/releases/tag/v0.2.7) / [npm](https://www.npmjs.com/package/@twinsearth/timemachine-dsh-plugin/v/0.2.7)

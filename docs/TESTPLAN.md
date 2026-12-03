@@ -202,6 +202,13 @@ npm run pack-check
 - 失败安装还原：runner 返回失败时，还原仍完成，`plugin_warnings` 含「安装失败，请自行手动安装！」，目标 `package.json` 不含失败的 `dshmarket`。
 - 真实 DSH 的旧坏 profile 回滚/修复仍需人工执行并重启验收。
 
+### 3.16 0.2.7 pnpm allowlist 合并（自动化通过）
+
+- `npm test` 36/36、`npm run check` 31/31。
+- `mergeWorkspaceReleaseExcludes`：目标 profile 已有旧 allowlist、`node_modules` 实际为新版本时，保留旧条目并补精确新版本；断言行数、`added` 列表，二次合并幂等。
+- 配置-only 还原：归档 `pnpm-workspace.yaml` 不含 allowlist、目标含旧 allowlist 与新版本 `node_modules`，断言还原后同时保留旧条目并补入 `@twinsearth/fang-dsh-plugin@3.12.3`。
+- 真实 DSH 客户端“还原后直接卸载插件”仍需人工验收。
+
 ## 4. 待人工验收
 
 - 安装 tarball 到真实 DSH profile `desktop` 后：

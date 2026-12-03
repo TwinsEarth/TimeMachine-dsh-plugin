@@ -231,6 +231,134 @@ export function filterProfilePatch(input) {
   return { text: output.join('\n'), dropped };
 }
 
+function yamlScalar(value) {
+  const text = String(value ?? '').trim();
+  if ((text.startsWith("'") && text.endsWith("'")) || (text.startsWith('"') && text.endsWith('"'))) {
+    return text.slice(1, -1);
+  }
+  return text;
+}
+
+function readReleaseExcludeEntries(text) {
+  const entries = [];
+  let active = false;
+  for (const line of String(text ?? '').split(/\r?\n/u)) {
+    if (/^minimumReleaseAgeExclude\s*:/u.test(line)) {
+      active = true;
+      continue;
+    }
+    if (!active) continue;
+    const item = /^\s*-\s*(.+?)\s*$/u.exec(line);
+    if (item !== null) {
+      entries.push(yamlScalar(item[1]));
+      continue;
+    }
+    if (/^\S/u.test(line)) break;
+  }
+  return entries;
+}
+
+function coversReleaseVersion(entry, name, version) {
+  const text = String(entry ?? '').trim();
+  if (!text.startsWith(`${name}@`)) return false;
+  return text.slice(name.length + 1).split('||').some((part) => part.trim() === version);
+}
+
+function installedPolicyVersions(profileDir, installedRows) {
+  const names = new Set();
+  if (typeof profileDir === 'string' && profileDir !== '') {
+    try {
+      const pkg = JSON.parse(fs.readFileSync(path.join(profileDir, 'package.json'), 'utf8'));
+      for (const name of Object.keys(pkg?.dependencies ?? {})) names.add(name);
+      for (const name of pkg?.dsh?.profile?.bundles ?? []) names.add(name);
+    } catch { /* the profile may not have a manifest yet */ }
+  }
+  for (const row of Array.isArray(installedRows) ? installedRows : []) {
+    const name = typeof row === 'string' ? row : row?.name;
+    if (typeof name === 'string') names.add(name);
+  }
+  const versions = new Map();
+  for (const name of names) {
+    if (!isSafePackageName(name) || name.startsWith(OFFICIAL_SCOPE)) continue;
+    try {
+      const meta = JSON.parse(fs.readFileSync(path.join(profileDir, 'node_modules', ...name.split('/'), 'package.json'), 'utf8'));
+      if (typeof meta?.version === 'string' && meta.version !== '') versions.set(name, meta.version);
+    } catch { /* not installed */ }
+  }
+  return versions;
+}
+
+function insertReleaseExcludes(text, entries) {
+  const source = String(text ?? '');
+  if (entries.length === 0) return source;
+  const lines = source.split(/\r?\n/u);
+  const keyIndex = lines.findIndex((line) => /^minimumReleaseAgeExclude\s*:/u.test(line));
+  const quote = (value) => `  - '${String(value).replaceAll("'", "''")}'`;
+  const block = entries.map(quote);
+  if (keyIndex >= 0) {
+    const line = lines[keyIndex];
+    const rest = line.slice(line.indexOf(':') + 1).trim();
+    if (rest === '') {
+      lines.splice(keyIndex + 1, 0, ...block);
+      return lines.join('\n');
+    }
+    if (rest === '[]') {
+      lines[keyIndex] = 'minimumReleaseAgeExclude:';
+      lines.splice(keyIndex + 1, 0, ...block);
+      return lines.join('\n');
+    }
+    if (rest.startsWith('[') && rest.endsWith(']')) {
+      const inside = rest.slice(1, -1).trim();
+      const inline = inside === '' ? [] : inside.split(',').map(yamlScalar);
+      lines[keyIndex] = 'minimumReleaseAgeExclude:';
+      lines.splice(keyIndex + 1, 0, ...[...inline, ...entries].map(quote));
+      return lines.join('\n');
+    }
+    return source;
+  }
+  const separator = source === '' || source.endsWith('\n') ? '' : '\n';
+  return `${source}${separator}minimumReleaseAgeExclude:\n${block.join('\n')}\n`;
+}
+
+/**
+ * Merge pnpm's `minimumReleaseAgeExclude` allowlist into an archived
+ * `pnpm-workspace.yaml`.
+ *
+ * A restore point can come from a machine whose allowlist is older than the
+ * exact plugin versions installed in the target profile. pnpm validates the
+ * whole lockfile before an install/remove, so one missing exact version blocks
+ * every plugin operation. Keep the archived policy, merge the target profile's
+ * current entries, and add an exact `name@version` entry for every installed
+ * third-party package. Returns the text plus the installed versions it added.
+ *
+ * @param {{profileDir?: string, archivedText?: string, currentText?: string, installed?: Array<string|{name: string}>}} input
+ */
+export function mergeWorkspaceReleaseExcludes(input) {
+  const archivedText = String(input?.archivedText ?? '');
+  if (archivedText.trim() === '') return { text: archivedText, added: [], merged: 0 };
+  const entries = readReleaseExcludeEntries(archivedText);
+  const additions = [];
+  for (const entry of readReleaseExcludeEntries(input?.currentText)) {
+    if (entries.includes(entry)) continue;
+    entries.push(entry);
+    additions.push(entry);
+  }
+  const installedAdded = [];
+  const installed = installedPolicyVersions(input?.profileDir, input?.installed);
+  for (const [name, version] of [...installed.entries()].sort(([left], [right]) => left.localeCompare(right))) {
+    if (entries.some((entry) => coversReleaseVersion(entry, name, version))) continue;
+    const entry = `${name}@${version}`;
+    if (entries.includes(entry)) continue;
+    entries.push(entry);
+    additions.push(entry);
+    installedAdded.push(entry);
+  }
+  if (additions.length === 0) return { text: archivedText, added: [], merged: 0 };
+  const text = insertReleaseExcludes(archivedText, additions);
+  if (text === archivedText) return { text: archivedText, added: [], merged: 0 };
+  return { text, added: installedAdded, merged: additions.length };
+}
+
 /** A filesystem-safe stem for a plugin tarball name. */
 export function packageFileStem(name) {
   return String(name).replace(/^@/u, '').replace(/[\\/]/gu, '-').replace(/[^a-z0-9._-]/giu, '_');

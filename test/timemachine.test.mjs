@@ -9,12 +9,18 @@ import { repairRestorePointGuides } from '../src/guide-repair.mjs';
 import { readArchive, inspectRestorePoint } from '../src/point.mjs';
 import { createRestorePoint, importRestorePoint, listCategory, pruneCategory, selectSessions } from '../src/point.mjs';
 import { planRestore, applyRestore, registerRestoredWorkspaces, restorePoint } from '../src/restore.mjs';
-import { filterProfilePatch, reinstallPlugins, sanitizeProfilePackage } from '../src/plugins.mjs';
+import { filterProfilePatch, mergeWorkspaceReleaseExcludes, reinstallPlugins, sanitizeProfilePackage } from '../src/plugins.mjs';
 import { readPackageManifestFromTarball, satisfiesRange, unmetDshRequirements } from '../src/plugin-compat.mjs';
 import { createManual, getStatus, readSettings, saveSettings, writeSettings } from '../src/service.mjs';
 import { registerRoutes } from '../src/plugin.mjs';
 import { missingDriveForPath } from '../src/util/paths.mjs';
 import { makeHome, makeTemp, writeProfile, writeRegistry } from './helpers.mjs';
+
+function writeInstalledPackage(profileDir, name, version) {
+  const dir = path.join(profileDir, 'node_modules', ...name.split('/'));
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, 'package.json'), `${JSON.stringify({ name, version })}\n`);
+}
 
 test('creates one manual point with sessions, guides, config and third-party list', async () => {
   const env = makeHome();
@@ -197,6 +203,56 @@ test('restorePoint skips plugin installation when installPlugins is false and wr
     const targetPackage = JSON.parse(fs.readFileSync(path.join(target.home, 'profiles', target.profile, 'package.json'), 'utf8'));
     assert.equal(targetPackage.dsh.profile.bundles.includes('dshmarket'), false, 'config-only restore must not add an uninstalled bundle');
     assert.equal(targetPackage.dependencies?.dshmarket, undefined, 'config-only restore must not add an uninstalled dependency');
+  } finally {
+    source.temp.remove();
+    target.temp.remove();
+    root.remove();
+  }
+});
+
+test('restorePoint merges the archived pnpm allowlist with installed plugin versions', async () => {
+  const plugins = ['@deepseek-ai/dsh-base', '@twinsearth/fang-dsh-plugin'];
+  const source = makeHome({ plugins });
+  const target = makeHome({ plugins });
+  const root = makeTemp('timemachine-workspace-allowlist-');
+  try {
+    const sourceProfile = path.join(source.home, 'profiles', source.profile);
+    const targetProfile = path.join(target.home, 'profiles', target.profile);
+    fs.writeFileSync(path.join(sourceProfile, 'pnpm-workspace.yaml'), "packages:\n  - '.'\n");
+    fs.writeFileSync(path.join(targetProfile, 'pnpm-workspace.yaml'), [
+      'packages:',
+      "  - '.'",
+      'minimumReleaseAgeExclude:',
+      "  - '@twinsearth/fang-dsh-plugin@3.12.1'",
+      '',
+    ].join('\n'));
+    writeInstalledPackage(targetProfile, '@twinsearth/fang-dsh-plugin', '3.12.3');
+    const created = await createRestorePoint({
+      dshHome: source.home,
+      root: root.dir,
+      kind: 'manual',
+      profile: source.profile,
+      sessionScope: 'all',
+      includeConfig: true,
+      includePlugins: true,
+      includeSessions: true,
+      keep: 2,
+    });
+    assert.equal(created.ok, true, created.detail);
+    const result = await restorePoint({
+      file: created.file,
+      dshHome: target.home,
+      profile: target.profile,
+      includeSessions: true,
+      includeConfig: true,
+      includePlugins: true,
+      installPlugins: false,
+      pathMap: [{ from: source.workspacePath, to: target.workspacePath }],
+    });
+    assert.equal(result.ok, true, result.detail);
+    const workspace = fs.readFileSync(path.join(targetProfile, 'pnpm-workspace.yaml'), 'utf8');
+    assert.match(workspace, /@twinsearth\/fang-dsh-plugin@3\.12\.1/u, 'the target current allowlist must survive');
+    assert.match(workspace, /@twinsearth\/fang-dsh-plugin@3\.12\.3/u, 'the installed exact version must be added');
   } finally {
     source.temp.remove();
     target.temp.remove();
@@ -515,6 +571,39 @@ test('filterProfilePatch drops rows for missing third-party plugins only', () =>
   }
 });
 
+test('mergeWorkspaceReleaseExcludes adds installed versions and keeps current entries', () => {
+  const env = makeHome();
+  try {
+    const profileDir = path.join(env.home, 'profiles', env.profile);
+    writeInstalledPackage(profileDir, '@twinsearth/fang-dsh-plugin', '3.12.3');
+    writeInstalledPackage(profileDir, '@twinsearth/timemachine-dsh-plugin', '0.2.3');
+    const archived = "packages:\n  - '.'\n";
+    const current = [
+      'packages:',
+      "  - '.'",
+      'minimumReleaseAgeExclude:',
+      "  - '@twinsearth/fang-dsh-plugin@3.12.1'",
+      '',
+    ].join('\n');
+    const merged = mergeWorkspaceReleaseExcludes({
+      profileDir,
+      archivedText: archived,
+      currentText: current,
+      installed: ['@twinsearth/fang-dsh-plugin', '@twinsearth/timemachine-dsh-plugin'],
+    });
+    assert.match(merged.text, /fang-dsh-plugin@3\.12\.1/u);
+    assert.match(merged.text, /fang-dsh-plugin@3\.12\.3/u);
+    assert.match(merged.text, /timemachine-dsh-plugin@0\.2\.3/u);
+    assert.deepEqual(merged.added, ['@twinsearth/fang-dsh-plugin@3.12.3', '@twinsearth/timemachine-dsh-plugin@0.2.3']);
+    const again = mergeWorkspaceReleaseExcludes({ profileDir, archivedText: merged.text, currentText: current });
+    assert.equal(again.text, merged.text, 'a second merge must be idempotent');
+    assert.deepEqual(again.added, []);
+    assert.equal(again.merged, 0);
+  } finally {
+    env.temp.remove();
+  }
+});
+
 test('missing Windows drive detection is explicit and testable', () => {
   assert.equal(missingDriveForPath('Z:\\workspace', { platform: 'win32', exists: () => false }), 'Z:');
   assert.equal(missingDriveForPath('C:\\workspace', { platform: 'win32', exists: () => true }), null);
@@ -624,7 +713,7 @@ test('mounts the HTTP routes on a Connection registry', async () => {
     const statusResponse = await routes.get('GET /api/twinsearth/timemachine/status')({ method: 'GET' });
     const status = await statusResponse.json();
     assert.equal(status.ok, true);
-    assert.equal(status.version, '0.2.6');
+    assert.equal(status.version, '0.2.7');
     assert.equal(status.profile, env.profile);
 
     const statsResponse = await routes.get('GET /api/twinsearth/timemachine/stats')({ method: 'GET' });

@@ -16,7 +16,7 @@ import { readArchive, readRestorePoint } from './point.mjs';
 import { mergeRegistry, registryDocument, registrySummary } from './registry.mjs';
 import { inspectSessionBuffer, isV4Header, remapSessionCwd } from './session-log.mjs';
 import { normalizeRegistry } from './scan.mjs';
-import { filterProfilePatch, reinstallPlugins, sanitizeProfilePackage, SELF_PLUGIN } from './plugins.mjs';
+import { filterProfilePatch, mergeWorkspaceReleaseExcludes, reinstallPlugins, sanitizeProfilePackage, SELF_PLUGIN } from './plugins.mjs';
 import { atomicWriteFile, atomicWriteJson, copyFileDurable, ensureDir, isInside, readJson, safeSegment, sha256, stamp } from './util/fs.mjs';
 import { encodeSegment, missingDriveForPath, projectKey, profileDir, resolveDshHome, sessionDir } from './util/paths.mjs';
 
@@ -808,6 +808,33 @@ export async function restorePoint(input) {
         profileWarnings.push(`以下插件未安装，已从还原后的 cordis.patch.yml 移除配置：${[...new Set(filtered.dropped)].join('、')}。`);
       }
     } catch { /* keep the archived patch if it cannot be filtered */ }
+  }
+
+  // pnpm checks the whole lockfile against its minimumReleaseAge policy before
+  // any plugin install/remove. A point from another machine can carry an older
+  // allowlist than the exact versions already installed here, which blocks
+  // every plugin operation. Merge the target profile's current allowlist and
+  // add exact installed versions to the archived pnpm-workspace.yaml.
+  const archivedWorkspace = plan.config_buffers?.find((row) => row.target_rel === `profiles/${profile}/pnpm-workspace.yaml`);
+  if (archivedWorkspace !== undefined) {
+    try {
+      const original = archivedWorkspace.buffer.toString('utf8');
+      const currentWorkspaceFile = path.join(profilePath, 'pnpm-workspace.yaml');
+      const currentWorkspace = fs.existsSync(currentWorkspaceFile) ? fs.readFileSync(currentWorkspaceFile, 'utf8') : '';
+      const merged = mergeWorkspaceReleaseExcludes({
+        profileDir: profilePath,
+        archivedText: original,
+        currentText: currentWorkspace,
+        installed: install?.installed ?? [],
+      });
+      if (merged.text !== original) {
+        plan.configOverrides = plan.configOverrides ?? {};
+        plan.configOverrides[`profiles/${profile}/pnpm-workspace.yaml`] = Buffer.from(merged.text, 'utf8');
+      }
+      if (merged.added.length > 0) {
+        profileWarnings.push(`已补齐 pnpm 供应链 allowlist：${merged.added.join('、')}。`);
+      }
+    } catch { /* keep the archived workspace if it cannot be merged */ }
   }
   const restoreWarnings = [...(Array.isArray(install?.warnings) ? install.warnings : []), ...profileWarnings];
   const liveRegistry = input.workspaceRegistry ?? null;
