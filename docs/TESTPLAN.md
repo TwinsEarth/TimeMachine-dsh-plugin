@@ -13,7 +13,7 @@ npm run pack-check
 测试文件：
 
 - `test/timemachine.test.mjs`：11 项服务端/路由用例
-- `test/client-bundle.test.mjs`：4 项浏览器 bundle 用例（合计 15）
+- `test/client-bundle.test.mjs`：7 项浏览器 bundle 用例（合计 18）
 
 覆盖矩阵：
 
@@ -35,6 +35,9 @@ npm run pack-check
 | 14 | 标题栏备用入口 | bundle 含 `data-windows-menu`、`DSH一键还原点`、`data-timemachine-caption` |
 | 15 | 第三方插件手动开关 | bundle 含「安装并还原第三方插件」、`installPlugins`、`useSavedPackages` |
 | 16 | 通用设置快捷入口 / 侧栏自适应 | bundle 含「立即备份」「一键还原」「打开完整面板」「时间机器」、`order: -100` |
+| 17 | 文件夹结构树 | 创建返回 `tree`；根目录、顶层文件、`sessions/`、中文说明与精确大小；`/inspect` 返回同一棵树 |
+| 18 | 单分支展开 | 所有健康还原点进入下拉框；`isTreePathOpen` 只展开目标路径与祖先链，其他分支折叠 |
+| 19 | 树渲染 | 自定义 `createElement` 断言中文说明、文件大小、切换分支后旧分支折叠 |
 
 ## 2. 零残留
 
@@ -135,6 +138,15 @@ npm run pack-check
 - 侧栏 `sidebar.panellist` 注册 `order: -100`；`sidebarLabel('MacIntel')` 返回「时间机器」，`sidebarLabel('Win32')` 返回「一键还原点」。
 - 真实宿主内点击「一键还原」并完成还原、macOS 真机侧栏文案仍待人工验收。
 
+### 3.9 0.2.0 文件夹详情（静态通过，待真机点击）
+
+- `npm test` 18/18、`npm run check` 21/21、`npm run pack-check` 26 个文件。
+- 创建手动还原点后，`POST /create` 返回 `tree`；`buildPointTree` 生成「还原点根目录 → 顶层文件 / sessions / attachments / profiles / registry」，节点带中文说明与大小。
+- `POST /inspect` 对已有还原点返回同一棵树；`inspectPoint` 路由用例断言根目录与 `sessions/`。
+- 完整面板中「文件夹详情」位于还原点列表之后、「说明与边界」之前；创建/导入后自动选中并展开根目录，切换还原点重置展开状态。
+- `isTreePathOpen` 只保留目标路径及祖先链，保证同一时间只展开一个分支。
+- 真实宿主内点击树节点、切换下拉框、创建后自动滚动到文件夹详情仍待人工点击验收。
+
 ## 4. 待人工验收
 
 - 安装 tarball 到真实 DSH profile `desktop` 后：
@@ -143,6 +155,7 @@ npm run pack-check
   - 点击入口打开 `main` 面板
   - 设置行「一键还原」打开还原计划确认弹窗，确认后完成还原并自动打开会话
   - 创建/还原按钮走真实 HTTP 路由
+  - 创建完成后「文件夹详情」自动选中新还原点并显示树；多个还原点切换时只展开一个分支
 - 真实 DSH 桌面客户端左上角标题栏：
   - 「应用 / 编辑」右侧出现「DSH一键还原点」
   - 点击打开插件面板；关闭/卸载插件后按钮消失
@@ -158,7 +171,7 @@ npm run pack-check
 
 ## 5. 回归门槛
 
-- `npm test` 15/15 通过
-- `npm run check` 16/16 通过
-- `npm run pack-check` tarball 内容符合 `files`（24 个文件）
+- `npm test` 18/18 通过
+- `npm run check` 21/21 通过
+- `npm run pack-check` tarball 内容符合 `files`（26 个文件）
 - 任何失败先定位到具体断言，不通过放宽断言“修复”

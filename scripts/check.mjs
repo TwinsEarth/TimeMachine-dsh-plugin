@@ -105,6 +105,28 @@ check('client bundle exposes the three general actions and adaptive sidebar entr
   assert.match(client, /order: -100/u);
 });
 
+check('full panel places the folder tree second to last', () => {
+  const list = client.indexOf("'data-tm-list'");
+  const folder = client.indexOf('h(FolderDetails, {');
+  const advanced = client.indexOf('说明与边界');
+  assert.ok(list >= 0 && folder > list, 'folder details must follow the point list');
+  assert.ok(advanced > folder, 'folder details must sit before the advanced notes');
+  assert.match(client, /文件夹详情/u);
+  assert.match(client, /data-tm-tree/u);
+  assert.match(client, /isTreePathOpen/u);
+  assert.match(client, /同一时间只展开一个目录/u);
+  assert.match(client, /onFolder: showFolder/u);
+});
+
+check('server returns the tree on create and inspect', () => {
+  const point = fs.readFileSync(path.join(root, 'src', 'point.mjs'), 'utf8');
+  const service = fs.readFileSync(path.join(root, 'src', 'service.mjs'), 'utf8');
+  assert.match(point, /tree: buildPointTree\(manifest, point, entries\)/u);
+  assert.match(point, /export function inspectRestorePoint/u);
+  assert.match(service, /inspectRestorePoint/u);
+  assert.match(service, /tree: row\.tree/u);
+});
+
 check('client bundle makes third-party plugin restore an explicit opt-in', () => {
   assert.match(client, /安装并还原第三方插件/u);
   assert.match(client, /installPlugins/u);

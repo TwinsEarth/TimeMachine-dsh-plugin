@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 
-import { readArchive } from '../src/point.mjs';
+import { readArchive, inspectRestorePoint } from '../src/point.mjs';
 import { createRestorePoint, importRestorePoint, listCategory, pruneCategory, selectSessions } from '../src/point.mjs';
 import { planRestore, applyRestore, registerRestoredWorkspaces, restorePoint } from '../src/restore.mjs';
 import { createManual, getStatus, readSettings, saveSettings, writeSettings } from '../src/service.mjs';
@@ -45,6 +45,21 @@ test('creates one manual point with sessions, guides, config and third-party lis
     assert.ok(archive.map.has('registry/workspace.json'));
     assert.ok(archive.map.has('manifest.json'));
     assert.ok(![...archive.map.keys()].some((name) => name.includes('.credentials')), 'credentials are excluded');
+
+    assert.equal(result.tree.name, '还原点根目录');
+    const topLevel = new Map(result.tree.children.map((node) => [node.name, node]));
+    assert.ok(topLevel.has('manifest.json'), 'tree includes the top-level manifest');
+    assert.ok(topLevel.has('README.txt'), 'tree includes the human README');
+    assert.ok(topLevel.has('RESTORE-POINT.json'), 'tree includes the point metadata');
+    assert.match(topLevel.get('manifest.json').description, /清单文件/u);
+    assert.match(topLevel.get('sessions').description, /会话目录/u);
+    assert.match(topLevel.get('storages').description, /状态存储/u);
+    assert.ok(topLevel.get('manifest.json').bytes > 0, 'tree carries exact file sizes');
+    assert.ok(topLevel.get('sessions').children.length >= 1);
+    const inspected = inspectRestorePoint(result.file);
+    assert.equal(inspected.ok, true, inspected.detail);
+    assert.ok(inspected.tree, 'inspect returns the same tree for existing points');
+    assert.equal(inspected.tree.name, '还原点根目录');
   } finally {
     env.temp.remove();
     root.remove();
@@ -366,6 +381,15 @@ test('mounts the HTTP routes on a Connection registry', async () => {
     assert.equal(created.ok, true, created.detail);
     assert.equal(created.kind, 'manual');
     assert.ok(fs.existsSync(created.file));
+
+    const inspectResponse = await routes.get('POST /api/twinsearth/timemachine/inspect')({
+      method: 'POST',
+      json: async () => ({ file: created.file }),
+    });
+    const inspected = await inspectResponse.json();
+    assert.equal(inspected.ok, true, inspected.detail);
+    assert.equal(inspected.tree.name, '还原点根目录');
+    assert.ok(inspected.tree.children.some((node) => node.name === 'sessions'));
 
     const denied = await routes.get('POST /api/twinsearth/timemachine/restore')({ method: 'POST', json: async () => ({}) });
     assert.equal(denied.status, 400);

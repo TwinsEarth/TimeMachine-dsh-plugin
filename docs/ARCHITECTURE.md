@@ -121,11 +121,28 @@ service.restore -> restore.restorePoint
 | --- | --- | --- |
 | `settings.general.item` | `timemachine-general` | 通用设置一行：立即备份 / 一键还原（计划确认）/ 打开完整面板 |
 | `sidebar.panellist` | `timemachine` | 左上角侧栏顶部入口（`order: -100`）；macOS「时间机器」、Windows「一键还原点」 |
-| `main` | key `timemachine` | 完整面板 |
+| `main` | key `timemachine` | 完整面板：创建 / 自动 / 还原点列表 / 文件夹详情 / 说明与边界 |
 
 `layout.selectPanel('timemachine')` 依赖 `main` 注册项的 `options.key === 'timemachine'`。客户端必须声明 `inject: ['slots', 'layout']`；缺少 `layout` 时 Cordis 会在访问 `ctx.layout` 时抛 `cannot get property "layout" without inject`，整个客户端模块不会激活。`uiWorkspace` / `sessions` 用 `ctx.get` 可选读取，不加入硬注入；直接属性访问 `ctx.uiWorkspace` 会抛 `cannot get property "uiWorkspace" without inject`，这也是 0.1.0 修复过的坑。
 
 除槽位外，`installCaptionEntry` 在 Windows 桌面客户端的 `[data-windows-menu]` open shadowRoot 里追加 `data-timemachine-caption` 按钮。宿主节点不存在（浏览器 Web UI）时用 `MutationObserver` 等 30 秒后静默放弃；组件卸载只移除自己追加的按钮，不碰宿主已有「应用 / 编辑」按钮。
+
+### 6.1 完整面板的文件夹详情
+
+完整面板的区块顺序固定为：
+
+```
+页头
+创建卡片
+自动卡片
+还原点列表
+文件夹详情      <- 倒数第二
+说明与边界      <- 最后
+```
+
+`FolderDetails` 通过下拉框或还原点行的「文件夹」按钮切换目标文件。创建成功后，`POST /create` 的响应直接带 `tree`，UI 无需再次解包；已有还原点通过 `POST /inspect` 读取 `tree`。服务端由 `src/tree.mjs#buildPointTree` 将 `manifest.files` 与三个顶层文件合并成树，每个节点带 `path`、`type`、`description`、`bytes`、`files` 和 `children`。
+
+树的前端只保留一个 `expandedPath`。`isTreePathOpen(path, openPath)` 只展开该路径本身及其祖先链，因此同一时间只有一个分支；切换还原点会重置为根节点展开。
 
 ## 7. 并发与失败
 

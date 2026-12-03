@@ -6,7 +6,7 @@ import vm from 'node:vm';
 
 const BUNDLE = path.join(import.meta.dirname, '..', 'lib', 'client.js');
 
-function loadClient(timers = null) {
+function loadClient(timers = null, createElement = null) {
   const source = fs.readFileSync(BUNDLE, 'utf8');
   let exports = null;
   const loaded = [];
@@ -21,7 +21,7 @@ function loadClient(timers = null) {
           exports = entry.factory((id) => {
             assert.equal(id, 'react');
             return {
-              createElement: () => null,
+              createElement: createElement ?? (() => null),
               useCallback: (fn) => fn,
               useEffect: () => {},
               useMemo: (fn) => fn(),
@@ -126,6 +126,88 @@ test('quick restore picks the newest local manual or automatic point', () => {
     },
   });
   assert.equal(latest.file, 'manual-newer.tar.zst');
+});
+
+test('folder details lists every healthy point and opens only one tree branch', () => {
+  const client = loadClient();
+  const rows = client.allPointRows({
+    stores: {
+      manual: { points: [{ file: 'manual.tar.zst', ok: true, point: { created_at: '2026-12-03T09:00:00Z', kind: 'manual' } }] },
+      auto: { points: [{ file: 'auto.tar.zst', ok: true, point: { created_at: '2026-12-03T08:00:00Z', kind: 'auto' } }] },
+      imported: { points: [
+        { file: 'imported.tar.zst', ok: true, point: { created_at: '2026-12-03T10:00:00Z', kind: 'imported' } },
+        { file: 'broken.tar.zst', ok: false },
+      ] },
+    },
+  });
+  assert.deepEqual(Array.from(rows, (row) => row.file), ['imported.tar.zst', 'manual.tar.zst', 'auto.tar.zst']);
+  assert.equal(client.isTreePathOpen('', null), true);
+  assert.equal(client.isTreePathOpen('sessions', 'sessions/project/session'), true);
+  assert.equal(client.isTreePathOpen('profiles', 'sessions/project/session'), false);
+  assert.equal(typeof client.FolderDetails, 'function');
+  assert.equal(typeof client.FolderTree, 'function');
+});
+
+test('folder tree renders descriptions and one open branch', () => {
+  const createElement = (type, props, children) => ({ type, props: props ?? {}, children });
+  const client = loadClient(null, createElement);
+  const root = {
+    name: '还原点根目录',
+    path: '',
+    type: 'dir',
+    description: '整个还原点压缩包',
+    files: 5,
+    children: [
+      {
+        name: 'sessions',
+        path: 'sessions',
+        type: 'dir',
+        description: '会话目录',
+        files: 3,
+        children: [{
+          name: 'project',
+          path: 'sessions/project',
+          type: 'dir',
+          description: '项目分组',
+          files: 2,
+          children: [{
+            name: 'session',
+            path: 'sessions/project/session',
+            type: 'dir',
+            description: '单个会话目录',
+            files: 2,
+            children: [],
+          }],
+        }],
+      },
+      {
+        name: 'profiles',
+        path: 'profiles',
+        type: 'dir',
+        description: 'DSH profile 目录',
+        files: 1,
+        children: [{
+          name: 'desktop',
+          path: 'profiles/desktop',
+          type: 'dir',
+          description: 'profile 子节点',
+          files: 1,
+          children: [],
+        }],
+      },
+      { name: 'manifest.json', path: 'manifest.json', type: 'file', description: '清单文件', bytes: 1234 },
+    ],
+  };
+
+  const sessionsView = JSON.stringify(client.FolderTree({ root, openPath: 'sessions/project', onToggle: () => {} }));
+  assert.match(sessionsView, /会话目录/);
+  assert.match(sessionsView, /单个会话目录/);
+  assert.match(sessionsView, /清单文件/);
+  assert.doesNotMatch(sessionsView, /profile 子节点/, 'the other branch stays collapsed');
+
+  const profilesView = JSON.stringify(client.FolderTree({ root, openPath: 'profiles', onToggle: () => {} }));
+  assert.match(profilesView, /profile 子节点/);
+  assert.doesNotMatch(profilesView, /单个会话目录/, 'switching branches collapses the first one');
 });
 
 test('the bundle names the bare package so the loader can find package.json', () => {

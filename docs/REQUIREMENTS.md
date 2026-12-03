@@ -8,6 +8,9 @@
 | 1 | 支持定时更新还原点 | 已实现 | `src/service.mjs#startAutoScheduler`；`src/plugin.mjs#apply` | `service persists settings...` |
 | 1.2 | 默认保存两份，手动/自动分开存储、分开显示 | 已实现 | `DEFAULT_SETTINGS.keepManual/keepAuto = 2`；`point.mjs#pruneCategory`；`manual/`、`auto/` | `prune keeps only the newest N points` |
 | 1.3 | 手动导入其他机器还原点 | 已实现 | `src/point.mjs#importRestorePoint`；`src/service.mjs#importPoint`；面板「导入」 | `imports a point into the imported store` |
+| 1.4 | 文件夹详情区（倒数第二位置） | 已实现 | `lib/client.js#FolderDetails` 位于还原点列表之后、说明与边界之前；创建/导入后自动展开；下拉框与行内「文件夹」按钮切换 | 客户端 bundle 用例断言 `FolderDetails`、`isTreePathOpen`；创建/检查路由断言 `tree` |
+| 1.5 | 备份文件夹结构树 + 中文说明 | 已实现 | `src/tree.mjs#buildPointTree`；创建返回 `tree`；`src/service.mjs#inspectPoint` 返回同一棵树 | `creates one manual point...` 断言根目录、顶层文件、`sessions/` 与大小；`inspect` 路由断言 |
+| 1.6 | 单分支展开，其余折叠 | 已实现 | `FolderDetails` 单一 `expandedPath`；`isTreePathOpen` 只保留祖先链；切换还原点重置 | `folder details lists every healthy point and opens only one tree branch` |
 | 2.1 | 用户插件（内置/实验性）开启、关闭、参数配置 | 已实现 | `src/plugins.mjs#readProfilePlugins` 读取 bundles/rows/disabled；配置原文随 `cordis.patch.yml` 备份；`pluginInventory` 展示 | 创建用例断言 `status.plugins.user` 与实验性插件 |
 | 2.2 | 第三方插件列表，DSH 内由用户手动触发一键自动安装并还原 NPM latest，恢复原配置 | 已实现（真实网络安装待验收） | `lib/client.js` 还原计划弹窗「安装并还原第三方插件」勾选框，默认勾选，可取消；`src/plugins.mjs#reinstallPlugins`；`src/restore.mjs#restorePoint` 安装后重放 package.json 并保留新版本 | 临时 DSH 页面确认 2 个插件时显示勾选框且可切换；`restorePoint skips plugin installation...`；真机 11 个第三方插件清单；联网 latest 仅用假 runner 验证 |
 | 2.2 | 不保存安装包，可手动勾选同时备份安装包 | 已实现 | `includePluginPackages`；`packPluginTarballs`；还原优先 `file:` tarball | 默认 `false` 静态检查 |
@@ -61,6 +64,7 @@ node scripts/host-menu-patch.mjs --app-asar "D:\DSH\resources\app.asar" --restor
 - [x] 通用设置入口 + 左上角侧栏入口
 - [x] 纯插件 Windows 标题栏备用按钮（`installCaptionEntry`；静态检查 + 浏览器无宿主不报错）
 - [x] 原生「应用-开发者工具」菜单补丁器（asar 副本验证）
+- [x] 完整面板「文件夹详情」区与备份结构树（创建后自动展开，单分支）
 - [x] 预还原副本与失败回滚
 
 ### P1（增强）

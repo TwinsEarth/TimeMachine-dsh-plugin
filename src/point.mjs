@@ -27,6 +27,7 @@ import { readTar, writeTar } from './archive/tar.mjs';
 import { inspectSessionBuffer } from './session-log.mjs';
 import { scanExclusions, scanHome } from './scan.mjs';
 import { packPluginTarballs, readProfilePlugins, SELF_PLUGIN } from './plugins.mjs';
+import { buildPointTree } from './tree.mjs';
 import { atomicWriteFile, ensureDir, formatBytes, isSafeArchiveName, readJson, sha256, stamp } from './util/fs.mjs';
 import { encodeSegment, profileDir, projectKey, resolveDshHome } from './util/paths.mjs';
 
@@ -440,7 +441,7 @@ export async function createRestorePoint(input) {
     writeSidecar(file, { point, counts, sha256: digest, bytes: zst.length });
     const pruned = pruneCategory(folder, keep, file);
     input.onProgress?.({ phase: 'created', file, bytes: zst.length });
-    return { ok: true, file, kind, bytes: zst.length, sha256: digest, point, counts, pruned };
+    return { ok: true, file, kind, bytes: zst.length, sha256: digest, point, counts, pruned, tree: buildPointTree(manifest, point, entries) };
   } catch (error) {
     if (error?.code === CODES.TOTAL_TOO_LARGE) return { ok: false, reason_code: error.code, detail: error.message };
     return { ok: false, reason_code: CODES.WRITE_FAILED, detail: error instanceof Error ? error.message : String(error) };
@@ -572,6 +573,22 @@ export function readRestorePoint(file) {
     point: archive.point,
     counts: archive.manifest.counts ?? archive.point.counts,
     manifest: archive.manifest,
+  };
+}
+
+/** Metadata plus the human-readable archive tree used by the full panel. */
+export function inspectRestorePoint(file) {
+  const archive = readArchive(file);
+  if (!archive.ok) return archive;
+  return {
+    ok: true,
+    file: archive.file,
+    bytes: archive.bytes,
+    sha256: archive.sha256,
+    point: archive.point,
+    counts: archive.manifest.counts ?? archive.point.counts,
+    manifest: archive.manifest,
+    tree: buildPointTree(archive.manifest, archive.point, archive.entries),
   };
 }
 

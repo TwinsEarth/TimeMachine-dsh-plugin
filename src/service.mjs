@@ -17,8 +17,8 @@ import {
   defaultRoot,
   estimateRestorePoint,
   importRestorePoint,
+  inspectRestorePoint,
   listCategory,
-  readRestorePoint,
   resolveRoot,
   rootIsDefaultable,
   selectSessions,
@@ -378,7 +378,7 @@ export function pickerUnavailable(what) {
 export function inspectPoint(rawConfig, body, options = {}) {
   const file = typeof body?.file === 'string' ? body.file.trim() : '';
   if (file === '') return { ok: false, reason_code: 'TIMEMACHINE_FILE_REQUIRED', detail: 'body.file is required' };
-  const row = readRestorePoint(file);
+  const row = inspectRestorePoint(file);
   if (!row.ok) return row;
   const names = new Set((row.manifest.files ?? []).filter((item) => item.kind === 'session').map((item) => item.session_id));
   return {
@@ -393,6 +393,7 @@ export function inspectPoint(rawConfig, body, options = {}) {
     plugins: row.point.plugins ?? [],
     user_plugins: row.point.all_plugins ?? [],
     has_plugin_packages: Object.keys(row.point.plugin_package_files ?? {}).length > 0,
+    tree: row.tree,
   };
 }
 

@@ -2,7 +2,7 @@
 
 DSH 一键还原点（Time Machine）。它把 DSH 客户端的会话、工作区、配置与插件清单打包成一个可迁移的还原点，并在需要时把整台机器上的 DSH 恢复成还原点里的样子。
 
-- 版本：`0.1.3`
+- 版本：`0.2.0`
 - 宿主：DeepSeek Harness（DSH）桌面客户端 `0.2.x`
 - 平台：Windows / macOS / Linux（Windows 默认目录，macOS/Linux 由用户选择目录）
 - 许可：MIT
@@ -31,6 +31,10 @@ DSH 一键还原点（Time Machine）。它把 DSH 客户端的会话、工作�
 ### 1.3 导入其他机器的还原点
 
 面板「导入」选择一个 `.tar.zst`，文件会被复制进 `imported/`，源文件保留不动。导入时会校验归档结构、manifest 与文件摘要；损坏或不完整的归档会被拒绝。
+
+### 1.4 文件夹详情
+
+完整面板倒数第二个区块是「文件夹详情」：创建或导入完成后，自动选中新还原点并读取归档结构；也可以从下拉框或还原点行的「文件夹」按钮切换。树按真实路径展示 `manifest.json`、`README.txt`、`RESTORE-POINT.json`、`sessions/`、`attachments/`、`profiles/` 等目录，右侧逐项给出中文说明和文件大小。同一时间只展开一个目录，切换还原点时会重置展开状态。
 
 ### 2.1 用户插件：内置与实验性
 
@@ -164,7 +168,7 @@ dsh plugin --profile desktop add @twinsearth/timemachine-dsh-plugin
 离线安装可使用 GitHub Release 或本地 tarball：
 
 ```powershell
-dsh plugin --profile desktop add "file:E:\path\to\twinsearth-timemachine-dsh-plugin-0.1.3.tgz"
+dsh plugin --profile desktop add "file:E:\path\to\twinsearth-timemachine-dsh-plugin-0.2.0.tgz"
 ```
 
 如果 `dsh` 不在 PATH，也可以直接用 profile 目录里的 pnpm 安装，但安装后必须手动把包名加入 `profiles/desktop/package.json` 的 `dsh.profile.bundles`，否则 Loader 不会加载：
@@ -208,7 +212,7 @@ npm run check     # 静态交付检查
 npm run pack-check
 ```
 
-测试覆盖：手动/自动创建、范围选择、保留份数、计划与还原、跳过插件安装、导入、设置持久化、损坏归档拒绝、HTTP 路由挂载、客户端 bundle 槽位注册、侧栏入口 10 秒自动隐藏与标题栏按钮 30 秒自动隐藏、运行中 `workspaceRegistry` 实时注册。真实客户端验收记录见 `docs/TESTPLAN.md`。
+测试覆盖：手动/自动创建、范围选择、保留份数、计划与还原、跳过插件安装、导入、设置持久化、损坏归档拒绝、HTTP 路由挂载、客户端 bundle 槽位注册、侧栏入口 10 秒自动隐藏与标题栏按钮 30 秒自动隐藏、文件夹结构树与单分支展开、运行中 `workspaceRegistry` 实时注册。真实客户端验收记录见 `docs/TESTPLAN.md`。
 
 ## 数据与安全
 
