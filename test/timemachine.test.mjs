@@ -9,8 +9,11 @@ import { repairRestorePointGuides } from '../src/guide-repair.mjs';
 import { readArchive, inspectRestorePoint } from '../src/point.mjs';
 import { createRestorePoint, importRestorePoint, listCategory, pruneCategory, selectSessions } from '../src/point.mjs';
 import { planRestore, applyRestore, registerRestoredWorkspaces, restorePoint } from '../src/restore.mjs';
+import { reinstallPlugins } from '../src/plugins.mjs';
+import { readPackageManifestFromTarball, satisfiesRange, unmetDshRequirements } from '../src/plugin-compat.mjs';
 import { createManual, getStatus, readSettings, saveSettings, writeSettings } from '../src/service.mjs';
 import { registerRoutes } from '../src/plugin.mjs';
+import { missingDriveForPath } from '../src/util/paths.mjs';
 import { makeHome, makeTemp, writeProfile, writeRegistry } from './helpers.mjs';
 
 test('creates one manual point with sessions, guides, config and third-party list', async () => {
@@ -198,6 +201,48 @@ test('restorePoint skips plugin installation when installPlugins is false and wr
   }
 });
 
+test('restorePoint continues file restore when a third-party plugin install fails', async () => {
+  const source = makeHome();
+  const target = makeHome();
+  const root = makeTemp('timemachine-plugin-failure-');
+  try {
+    const created = await createRestorePoint({
+      dshHome: source.home,
+      root: root.dir,
+      kind: 'manual',
+      profile: source.profile,
+      sessionScope: 'all',
+      includeConfig: true,
+      includePlugins: true,
+      includeSessions: true,
+      keep: 2,
+    });
+    assert.equal(created.ok, true, created.detail);
+    const result = await restorePoint({
+      file: created.file,
+      dshHome: target.home,
+      profile: target.profile,
+      includeSessions: true,
+      includeConfig: true,
+      includePlugins: true,
+      installPlugins: true,
+      checkCompatibility: false,
+      pnpmFile: null,
+      runner: async () => ({ code: 1, stdout: '', stderr: 'pnpm exited 1' }),
+      pathMap: [{ from: source.workspacePath, to: target.workspacePath }],
+    });
+    assert.equal(result.ok, true, result.detail);
+    assert.equal(result.stage, 'restored');
+    assert.ok(result.plugins.failed.length >= 1);
+    assert.match(result.plugin_warnings.join('\n'), /安装失败，请自行手动安装！/u);
+    assert.ok(fs.existsSync(target.workspacePath), 'the workspace must still be restored');
+  } finally {
+    source.temp.remove();
+    target.temp.remove();
+    root.remove();
+  }
+});
+
 test('restores through the live workspaceRegistry and returns a session to display', async () => {
   const source = makeHome();
   const target = makeHome();
@@ -344,6 +389,86 @@ test('writeSettings rejects out-of-range values and drops unknown keys', () => {
   }
 });
 
+test('plugin installation collects failures instead of aborting the restore', async () => {
+  const env = makeHome();
+  try {
+    const profile = path.join(env.home, 'profiles', env.profile);
+    let calls = 0;
+    const result = await reinstallPlugins({
+      profileDir: profile,
+      plugins: [{ name: '@example/plugin-a' }, { name: '@example/plugin-b' }],
+      checkCompatibility: false,
+      pnpmFile: null,
+      runner: async () => {
+        calls += 1;
+        return { code: 1, stdout: '', stderr: 'registry unavailable' };
+      },
+    });
+    assert.equal(result.ok, true);
+    assert.equal(result.complete, false);
+    assert.equal(calls, 2, 'every plugin must be attempted');
+    assert.equal(result.failed.length, 2);
+    assert.match(result.warnings.join('\n'), /安装失败，请自行手动安装！/u);
+  } finally {
+    env.temp.remove();
+  }
+});
+
+test('plugin compatibility skips an incompatible DSH engine range before install', async () => {
+  const env = makeHome();
+  try {
+    const profile = path.join(env.home, 'profiles', env.profile);
+    let calls = 0;
+    const result = await reinstallPlugins({
+      profileDir: profile,
+      plugins: [{ name: '@example/needs-new-dsh' }],
+      manifests: {
+        '@example/needs-new-dsh': { version: '9.0.0', engines: { dsh: '>=9.0.0 <10.0.0' } },
+      },
+      dshVersion: '0.2.2',
+      pnpmFile: null,
+      runner: async () => {
+        calls += 1;
+        return { code: 0, stdout: '', stderr: '' };
+      },
+    });
+    assert.equal(result.ok, true);
+    assert.equal(calls, 0, 'incompatible plugin must not be installed');
+    assert.equal(result.skipped.length, 1);
+    assert.equal(result.skipped[0].reason_code, 'PLUGIN_DSH_INCOMPATIBLE');
+    assert.match(result.warnings[0], /不兼容/u);
+  } finally {
+    env.temp.remove();
+  }
+});
+
+test('DSH semver evaluation handles engines ranges and prereleases', () => {
+  assert.equal(satisfiesRange('0.2.2', '>=0.1.2-alpha.2'), true);
+  assert.equal(satisfiesRange('0.2.2-rc.5', '^0.2.0'), true);
+  assert.equal(satisfiesRange('0.3.0', '>=0.2.0 <0.3.0'), false);
+  assert.equal(satisfiesRange('0.0.3', '^0.0.3'), true);
+  assert.equal(satisfiesRange('0.0.4', '^0.0.3'), false);
+  assert.deepEqual(unmetDshRequirements({ engines: { dsh: '>=0.3.0' } }, '0.2.5'), { 'engines.dsh': '>=0.3.0' });
+});
+
+test('missing Windows drive detection is explicit and testable', () => {
+  assert.equal(missingDriveForPath('Z:\\workspace', { platform: 'win32', exists: () => false }), 'Z:');
+  assert.equal(missingDriveForPath('C:\\workspace', { platform: 'win32', exists: () => true }), null);
+  assert.equal(missingDriveForPath('/home/me/workspace', { platform: 'linux', exists: () => false }), null);
+});
+
+test('a saved npm tarball exposes its package manifest for compatibility checks', () => {
+  const dir = makeTemp('timemachine-tarball-');
+  try {
+    const tar = writeTar([{ name: 'package/package.json', data: Buffer.from(JSON.stringify({ name: 'x', engines: { dsh: '>=0.2.0' } })), mode: 0o644 }]);
+    const file = path.join(dir.dir, 'x.tgz');
+    fs.writeFileSync(file, zlib.gzipSync(tar));
+    assert.equal(readPackageManifestFromTarball(file).engines.dsh, '>=0.2.0');
+  } finally {
+    dir.remove();
+  }
+});
+
 test('a corrupted archive is rejected', async () => {
   const root = makeTemp('timemachine-corrupt-');
   try {
@@ -435,7 +560,7 @@ test('mounts the HTTP routes on a Connection registry', async () => {
     const statusResponse = await routes.get('GET /api/twinsearth/timemachine/status')({ method: 'GET' });
     const status = await statusResponse.json();
     assert.equal(status.ok, true);
-    assert.equal(status.version, '0.2.3');
+    assert.equal(status.version, '0.2.5');
     assert.equal(status.profile, env.profile);
 
     const statsResponse = await routes.get('GET /api/twinsearth/timemachine/stats')({ method: 'GET' });

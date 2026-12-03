@@ -101,3 +101,12 @@ node scripts/host-menu-patch.mjs --app-asar "D:\DSH\resources\app.asar" --restor
 - [x] 独立租约服务部署到 Debian 12 `43.142.74.71:38081`（systemd `timemachine-lease`）
 - [x] 四方发布 `0.2.3`（Git tag、GitHub Release、GitHub Package、npm）
 - [x] GitHub Actions CI（Linux/Windows/macOS matrix；SHA-256 仓库使用 `git init --object-format=sha256` 后检出）
+
+### 0.2.5 还原韧性
+
+- [x] 单个第三方插件安装失败只黄色提示「安装失败，请自行手动安装！」，不中断还原
+- [x] 安装前检查插件 `engines.dsh` / DSH peer 依赖，不兼容时提示并跳过
+- [x] 导入/还原检测本机缺失的 Windows 存储盘，红字提示修改工作区文件夹
+- [x] Windows「应用」菜单补丁项 `visible: true`；纯插件标题栏入口常驻、标题栏重绘后补挂
+- [ ] 真实 DSH 客户端中「应用」菜单项与常驻标题栏按钮的点击验收
+- [ ] GitHub 与 npm 双通道发布 `0.2.5`（发布完成后勾选）

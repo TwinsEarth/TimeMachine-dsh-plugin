@@ -1,5 +1,32 @@
 # Changelog
 
+## 0.2.5 — 2026-12-03
+
+### 还原不中断
+
+- 第三方插件逐个尝试安装；单个插件失败只汇总为黄色提示「安装失败，请自行手动安装！」，不再返回 `RESTORE_PLUGIN_INSTALL_FAILED` 终止还原，会话、附件、配置和工作区继续落盘。
+- 失败插件保留在结果 `plugins.failed`，成功插件仍合并回归档 `package.json`；UI 在还原完成横幅展示失败插件名。
+
+### DSH 兼容性预检
+
+- 新增 `src/plugin-compat.mjs`：安装前读取 npm latest 或离线 tgz 的 `engines.dsh` / DSH peer 依赖，使用内置 semver 子集与当前 DSH 客户端版本比对。
+- 当前 DSH 版本从 `resources/runtime/primary-runtime/runtime.json` 或显式传入值解析；不兼容插件标记 `PLUGIN_DSH_INCOMPATIBLE`、提示并跳过，不再安装后才被下次启动拒绝。
+
+### 缺失存储盘
+
+- Windows 下工作区目标路径所在盘符不存在时，`/plan` 返回 `path_issues`，计划弹窗红字提示「本机没有该存储盘」并禁用确认，要求修改工作区文件夹。
+- `/restore` 与 `applyRestore` 二次校验盘符，避免绕过 UI 写入不存在的盘；`/import` 同时返回导入点的缺失盘提示。
+
+### 标题栏入口
+
+- Windows 原生「应用」菜单补丁项显式 `visible: true`，保持「DSH一键还原点」可见。
+- 纯插件标题栏备用入口改为常驻：`CAPTION_AUTO_HIDE_MS` 改为 `CAPTION_DISCOVERY_MS`，只在宿主标题栏从未出现时停止观察，不再 30 秒后移除按钮；标题栏重绘后会补挂。
+
+### 验证与发布
+
+- `npm test` 32/32；`npm run check` 30/30；`npm run pack-check` 通过。
+- GitHub 与 npm 双通道发布 `0.2.5`。
+
 ## 0.2.3 — 2026-12-03
 
 ### 版本与统计

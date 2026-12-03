@@ -183,6 +183,16 @@ npm run pack-check
 - 公网 `43.142.74.71:38081` 已验证 `/health`、`/v1/lease`、`/v1/receipt`、`/v1/miss`、`/v1/stats`；测试 token 已清理，生产统计归零。
 - 真实 DSH 面板右上角显示、真实安装 token 落盘与 399 分钟续租仍待真机点击/长跑验收。
 
+### 3.14 0.2.5 还原韧性与兼容性（自动化通过）
+
+- `npm test` 32/32、`npm run check` 30/30。
+- 插件失败用例：两个插件均让假 runner 返回 exit 1，断言两个都被尝试、`failed.length=2`、`ok=true`、警告含「安装失败，请自行手动安装！」。
+- 还原失败不中断用例：真实创建还原点后，`restorePoint` 使用失败 runner 安装第三方插件，断言 `stage=restored`、工作区已落盘、`plugin_warnings` 含黄色提示。
+- 兼容性用例：manifest `engines.dsh >=9.0.0`、当前 DSH `0.2.2`，断言 runner 调用次数为 0、`PLUGIN_DSH_INCOMPATIBLE`、提示已跳过；覆盖 `>=`、`^`、`~`、`||`、预发布版本与 tgz manifest 读取。
+- 缺失盘用例：`missingDriveForPath('Z:\\workspace', {platform:'win32', exists:()=>false})` 返回 `Z:`；`/plan`/`/restore` 的 `path_issues` 与 UI 红字静态断言通过。
+- 标题栏用例：客户端 bundle 断言 `CAPTION_AUTO_HIDE_MS` 已移除、`CAPTION_DISCOVERY_MS=30_000`，标题栏按钮不再定时移除；原生菜单补丁静态断言 `visible: true`。
+- 真实 DSH 客户端「应用」菜单点击、常驻标题栏按钮出现/点击和缺失盘现场仍未做人工点击验收。
+
 ## 4. 待人工验收
 
 - 安装 tarball 到真实 DSH profile `desktop` 后：
@@ -199,20 +209,27 @@ npm run pack-check
   - 插件管理器详情显示五项能力，不再回退到包名
 - 真实 DSH 桌面客户端左上角标题栏：
   - 「应用 / 编辑」右侧出现「DSH一键还原点」
+  - 启动 30 秒后按钮仍存在，标题栏重绘后也不会消失
   - 点击打开插件面板；关闭/卸载插件后按钮消失
   - 浏览器 Web UI 不显示该按钮（无 `[data-windows-menu]`），属预期
 - 还原计划弹窗含插件时：
   - 显示「安装并还原第三方插件」勾选框，默认勾选
   - 取消勾选后确认，服务端 `installPlugins:false`，不联网安装
+  - 单个插件安装失败只出现黄色「安装失败，请自行手动安装！」，其余文件/会话/配置仍完成还原
+  - 插件 `engines.dsh` 与当前 DSH 不兼容时，计划/结果提示并跳过
+- 工作区目标盘符在本机不存在时：
+  - 计划弹窗出现红字「本机没有该存储盘」，确认按钮禁用
+  - 修改到存在的盘后可确认；直接提交无效路径时服务端拒绝
 - 真实 `D:\DSH\resources\app.asar` 原生菜单补丁已执行（`patched:true`，备份已保留）；重启 DSH 后验收：
   - 「应用 -> 开发者工具」下出现「DSH一键还原点」
+  - 原生菜单项 `visible: true`，不隐藏
   - 点击能打开插件面板（需真实 `desktop` profile 已安装本插件）
 - 第三方插件联网安装 latest 的真实网络路径（本次未执行，避免改动真实 profile）
 - 跨平台（macOS/Linux）文件夹选择弹窗与路径映射
 
 ## 5. 回归门槛
 
-- `npm test` 26/26 通过
-- `npm run check` 27/27 通过
-- `npm run pack-check` tarball 内容符合 `files`（33 个文件）
+- `npm test` 32/32 通过
+- `npm run check` 30/30 通过
+- `npm run pack-check` tarball 内容符合 `files`（34 个文件，390.3 KiB）
 - 任何失败先定位到具体断言，不通过放宽断言“修复”

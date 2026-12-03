@@ -29,7 +29,7 @@ import { scanExclusions, scanHome } from './scan.mjs';
 import { packPluginTarballs, readProfilePlugins, SELF_PLUGIN } from './plugins.mjs';
 import { buildPointTree } from './tree.mjs';
 import { atomicWriteFile, ensureDir, formatBytes, isSafeArchiveName, readJson, sha256, stamp } from './util/fs.mjs';
-import { encodeSegment, profileDir, projectKey, resolveDshHome } from './util/paths.mjs';
+import { encodeSegment, missingDriveForPath, profileDir, projectKey, resolveDshHome } from './util/paths.mjs';
 
 export const POINT_SCHEMA = 'twinsearth-timemachine-point/1';
 export const MANIFEST_SCHEMA = 'twinsearth-timemachine-manifest/1';
@@ -633,6 +633,21 @@ export function importRestorePoint(input) {
   if (source.startsWith(`${path.resolve(root)}${path.sep}`)) {
     return { ok: false, reason_code: CODES.IMPORT_FAILED, detail: 'the source file is already inside the restore-point root' };
   }
+  const pathIssues = [];
+  const seenDrives = new Set();
+  for (const workspace of row.point?.workspaces ?? []) {
+    const workspacePath = typeof workspace?.path === 'string' ? workspace.path : '';
+    const drive = missingDriveForPath(workspacePath);
+    if (drive === null || seenDrives.has(`${drive}|${workspacePath}`)) continue;
+    seenDrives.add(`${drive}|${workspacePath}`);
+    pathIssues.push({
+      code: 'TIMEMACHINE_PATH_DRIVE_MISSING',
+      drive,
+      source_path: workspacePath,
+      target_path: workspacePath,
+      message: `本机没有 ${drive} 盘，还原点中的工作区“${workspace.title ?? workspacePath}”无法直接落到 ${workspacePath}；请修改工作区文件夹。`,
+    });
+  }
   const writable = ensureWritableRoot(root);
   if (writable !== null) return { ok: false, reason_code: CODES.ROOT_UNWRITABLE, detail: writable };
   const folder = categoryDir(root, 'imported');
@@ -648,7 +663,16 @@ export function importRestorePoint(input) {
   } catch (error) {
     return { ok: false, reason_code: CODES.IMPORT_FAILED, detail: error instanceof Error ? error.message : String(error) };
   }
-  return { ok: true, file: target, source, point: row.point, bytes: row.bytes, sha256: row.sha256 };
+  return {
+    ok: true,
+    file: target,
+    source,
+    point: row.point,
+    bytes: row.bytes,
+    sha256: row.sha256,
+    path_issues: pathIssues,
+    warnings: pathIssues.map((issue) => issue.message),
+  };
 }
 
 /** Estimate what a point will contain, without writing. */

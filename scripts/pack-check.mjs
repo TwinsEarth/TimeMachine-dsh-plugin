@@ -42,6 +42,7 @@ const required = [
   'src/plugin.mjs',
   'src/service.mjs',
   'src/telemetry.mjs',
+  'src/plugin-compat.mjs',
   'src/version.mjs',
   'src/point.mjs',
   'src/guide-repair.mjs',

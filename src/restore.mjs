@@ -18,12 +18,13 @@ import { inspectSessionBuffer, isV4Header, remapSessionCwd } from './session-log
 import { normalizeRegistry } from './scan.mjs';
 import { reinstallPlugins, SELF_PLUGIN } from './plugins.mjs';
 import { atomicWriteFile, atomicWriteJson, copyFileDurable, ensureDir, isInside, readJson, safeSegment, sha256, stamp } from './util/fs.mjs';
-import { encodeSegment, projectKey, profileDir, resolveDshHome, sessionDir } from './util/paths.mjs';
+import { encodeSegment, missingDriveForPath, projectKey, profileDir, resolveDshHome, sessionDir } from './util/paths.mjs';
 
 export const RESTORE_CODES = Object.freeze({
   SESSION_INVALID: 'TIMEMACHINE_SESSION_INVALID',
   SESSION_MISSING: 'TIMEMACHINE_SESSION_MISSING',
   PATH_INVALID: 'TIMEMACHINE_PATH_INVALID',
+  PATH_DRIVE_MISSING: 'TIMEMACHINE_PATH_DRIVE_MISSING',
   VERIFY_FAILED: 'TIMEMACHINE_VERIFY_FAILED',
   APPLY_FAILED: 'TIMEMACHINE_APPLY_FAILED',
   PLUGIN_INSTALL_FAILED: 'TIMEMACHINE_PLUGIN_INSTALL_FAILED',
@@ -104,6 +105,7 @@ export function planRestore(input) {
   const targetDocument = registryDocument(targetRegistryRaw);
 
   const warnings = [];
+  const pathIssues = [];
   if (point.source_platform !== undefined && point.source_platform !== process.platform) {
     warnings.push(`还原点来自 ${point.source_platform}，本机是 ${process.platform}；工作区路径必须重新映射。`);
   }
@@ -204,6 +206,18 @@ export function planRestore(input) {
     const existing = targetDocument.tables.workspaces[targetId];
     const targetPathExists = fs.existsSync(workspace.target_path);
     if (!targetPathExists) warnings.push(`工作区目录不存在，将按映射路径创建：${workspace.target_path}`);
+    const missingDrive = missingDriveForPath(workspace.target_path);
+    if (missingDrive !== null) {
+      const message = `本机没有 ${missingDrive} 盘，无法还原工作区“${workspace.source_title}”到 ${workspace.target_path}；请修改工作区文件夹。`;
+      pathIssues.push({
+        code: RESTORE_CODES.PATH_DRIVE_MISSING,
+        drive: missingDrive,
+        source_path: workspace.source_path,
+        target_path: workspace.target_path,
+        message,
+      });
+      warnings.push(message);
+    }
     workspacePlan.push({
       source_id: workspace.source_id,
       source_path: workspace.source_path,
@@ -319,6 +333,7 @@ export function planRestore(input) {
       added_sessions: merged.added_sessions,
     },
     workspaces: workspacePlan,
+    path_issues: pathIssues,
     plugins,
     plugin_packages: pluginPackages,
     will: {
@@ -376,6 +391,14 @@ function backupExisting(target, rel, backupDir) {
  */
 export function applyRestore(plan, options = {}) {
   if (!plan?.ok) return plan;
+  if (Array.isArray(plan.path_issues) && plan.path_issues.length > 0) {
+    return {
+      ok: false,
+      reason_code: RESTORE_CODES.PATH_DRIVE_MISSING,
+      detail: plan.path_issues.map((row) => row.message).join('；'),
+      path_issues: plan.path_issues,
+    };
+  }
   // plan carries absolute targets; resolve the live home from the registry file.
   const home = path.dirname(path.dirname(plan.registry.target_file));
   const backupDir = options.backupDir ?? backupDirFor(home);
@@ -659,6 +682,16 @@ export async function registerRestoredWorkspaces(workspaceRegistry, plan) {
 export async function restorePoint(input) {
   const plan = planRestore(input);
   if (!plan.ok) return plan;
+  if (Array.isArray(plan.path_issues) && plan.path_issues.length > 0) {
+    return {
+      ok: false,
+      reason_code: RESTORE_CODES.PATH_DRIVE_MISSING,
+      detail: plan.path_issues.map((row) => row.message).join('；'),
+      stage: 'preflight',
+      path_issues: plan.path_issues,
+      plan_ready: true,
+    };
+  }
   const dshHome = dshHomeForPlan(plan);
   const profile = typeof input.profile === 'string' && input.profile !== '' ? input.profile : plan.point.profile;
   const profilePath = profileDir(dshHome, profile);
@@ -688,6 +721,9 @@ export async function restorePoint(input) {
         packages,
         runner: input.runner,
         pnpmFile: input.pnpmFile,
+        dshVersion: input.dshVersion,
+        manifests: input.manifests,
+        checkCompatibility: input.checkCompatibility,
         onProgress: input.onProgress,
       });
     } catch (error) {
@@ -747,7 +783,7 @@ export async function restorePoint(input) {
     backupDir,
     skipRegistry: liveRegistry !== null,
   });
-  if (!applied.ok) return { ...applied, stage: 'file-restore', plugins: install };
+  if (!applied.ok) return { ...applied, stage: 'file-restore', plugins: install, plugin_warnings: Array.isArray(install?.warnings) ? install.warnings : [] };
 
   let live = null;
   if (liveRegistry !== null) {
@@ -759,6 +795,7 @@ export async function restorePoint(input) {
     point: plan.point,
     stage: 'restored',
     plugins: install,
+    plugin_warnings: Array.isArray(install?.warnings) ? install.warnings : [],
     restore: applied,
     workspaces: live?.workspaces ?? applied.workspaces,
     display: live?.display ?? null,

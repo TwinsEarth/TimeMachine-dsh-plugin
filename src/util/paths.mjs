@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
@@ -72,7 +73,28 @@ export function platformLabel(platform = process.platform) {
 
 /** True when a path is a Windows drive path (imported from a Windows machine). */
 export function isWindowsPath(value) {
-  return typeof value === 'string' && (/^[A-Za-z]:[\\/]/u.test(value) || value.startsWith('\\\\'));
+  return typeof value === 'string' && (/^[A-Za-z]:[\\/]/u.test(value) || value.startsWith('\\\\') || value.startsWith('//'));
+}
+
+/**
+ * Return `D:` when a Windows path points at a drive that is not mounted on
+ * this machine. Non-Windows platforms and relative paths never report a
+ * missing drive. The injectable `exists`/`platform` pair keeps this testable
+ * on every CI runner.
+ */
+export function missingDriveForPath(value, options = {}) {
+  if (typeof value !== 'string') return null;
+  const platform = options.platform ?? process.platform;
+  if (platform !== 'win32') return null;
+  const match = /^([A-Za-z]):(?:[\\/]|$)/u.exec(value.trim());
+  if (match === null) return null;
+  const drive = `${match[1].toUpperCase()}:`;
+  const exists = options.exists ?? fs.existsSync;
+  try {
+    return exists(`${drive}\\`) ? null : drive;
+  } catch {
+    return drive;
+  }
 }
 
 /** Normalize a user-entered path for comparisons; case-insensitive on Windows. */

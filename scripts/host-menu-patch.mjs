@@ -38,6 +38,7 @@ const PATCHED_BLOCK = `\t\t{
 \t\t{
 \t\t\tid: "${MARKER}",
 \t\t\tlabel: "${LABEL}",
+\t\t\tvisible: true,
 \t\t\tclick: () => {
 \t\t\t\tconst window = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows().find((candidate) => !candidate.isDestroyed());
 \t\t\t\tif (window === void 0) return;

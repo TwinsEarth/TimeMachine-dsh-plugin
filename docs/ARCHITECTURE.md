@@ -147,7 +147,7 @@ service.restore -> restore.restorePoint
 
 `layout.selectPanel('timemachine')` 依赖 `main` 注册项的 `options.key === 'timemachine'`。客户端必须声明 `inject: ['slots', 'layout']`；缺少 `layout` 时 Cordis 会在访问 `ctx.layout` 时抛 `cannot get property "layout" without inject`，整个客户端模块不会激活。`uiWorkspace` / `sessions` 用 `ctx.get` 可选读取，不加入硬注入；直接属性访问 `ctx.uiWorkspace` 会抛 `cannot get property "uiWorkspace" without inject`，这也是 0.1.0 修复过的坑。
 
-除槽位外，`installCaptionEntry` 在 Windows 桌面客户端的 `[data-windows-menu]` open shadowRoot 里追加 `data-timemachine-caption` 按钮。宿主节点不存在（浏览器 Web UI）时用 `MutationObserver` 等 30 秒后静默放弃；组件卸载只移除自己追加的按钮，不碰宿主已有「应用 / 编辑」按钮。
+除槽位外，`installCaptionEntry` 在 Windows 桌面客户端的 `[data-windows-menu]` open shadowRoot 里追加 `data-timemachine-caption` 按钮。该按钮常驻，不设自动隐藏定时器；`MutationObserver` 在标题栏重绘后补挂。宿主节点从未出现（浏览器 Web UI）时，观察器在 30 秒后发现仍无按钮才静默停止；组件卸载只移除自己追加的按钮，不碰宿主已有「应用 / 编辑」按钮。
 
 ### 6.1 完整面板的文件夹详情
 
@@ -191,7 +191,9 @@ service.restore -> restore.restorePoint
 - 服务端所有写操作经过 `guarded` 单操作互斥；并发的第二个请求返回 409。
 - 归档写入先写临时文件再 rename，避免半成品被列为还原点。
 - 还原写入前生成预还原副本；校验失败回滚新增文件、删除新建空目录。
-- pnpm 安装失败时回滚 `package.json` / `cordis.patch.yml`；`node_modules` 可能处于部分更新状态，这是已知权衡，会在结果里返回 `stage: plugin-install`。
+- 第三方插件逐个安装；单个安装失败只记入 `plugins.failed` 并产生黄色提示「安装失败，请自行手动安装！」，会话、附件、配置和工作区继续应用。只有 profile 不存在或离线包结构不可读等致命错误才返回 `stage: plugin-install` 并恢复 `package.json` / `cordis.patch.yml`；`node_modules` 可能处于部分更新状态，这是已知权衡。
+- 安装前 `src/plugin-compat.mjs` 读取插件 `engines.dsh` 或 DSH peer 依赖，与 `resources/runtime/primary-runtime/runtime.json` 的 `desktopVersion` 比对；不满足时标记 `PLUGIN_DSH_INCOMPATIBLE` 并跳过，避免安装后才被 DSH 启动拒绝。
+- Windows 下 `planRestore` 对每个目标工作区检查盘符是否存在；缺失时返回 `path_issues` 并让计划弹窗红字提示、禁用确认。`restorePoint` 和 `applyRestore` 均二次拒绝，防止绕过 UI 写不存在的盘。
 
 ## 8. 原生菜单补丁
 
@@ -200,7 +202,7 @@ DSH 桌面端的「应用」菜单在 `app.asar` 的 `lib/main.js` 中由 `appli
 ```
 读 app.asar header（pickle）
 定位 lib/main.js 的 toggleDevTools 块
-在其后插入 { id: "twinsearth-timemachine-menu-v1", label: "DSH一键还原点", click }
+在其后插入 { id: "twinsearth-timemachine-menu-v1", label: "DSH一键还原点", visible: true, click }
 click: 取 focused/first BrowserWindow -> show/focus -> executeJavaScript("window.__DSH_TIMEMACHINE_OPEN__?.()")
 重建 data section：重排所有 packed 文件 offset
 更新 lib/main.js 的 size / integrity.hash / blocks

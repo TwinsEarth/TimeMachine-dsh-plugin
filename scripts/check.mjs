@@ -102,10 +102,34 @@ check('plugin icon is a packaged 512x512 PNG under the market size limit', () =>
   assert.ok(bytes.length <= 256 * 1024, 'icon must stay below 256 KiB');
 });
 
-check('client bundle auto-hides both startup entries', () => {
+check('sidebar auto-hides but the title-bar tag remains visible', () => {
   assert.match(client, /SIDEBAR_AUTO_HIDE_MS = 10_000/u);
-  assert.match(client, /CAPTION_AUTO_HIDE_MS = 30_000/u);
+  assert.match(client, /CAPTION_DISCOVERY_MS = 30_000/u);
+  assert.doesNotMatch(client, /CAPTION_AUTO_HIDE_MS/u);
   assert.match(client, /scheduleAutoHide\(sidebarDisposer, SIDEBAR_AUTO_HIDE_MS\)/u);
+});
+
+check('restore UI exposes yellow plugin warnings and red missing-drive guidance', () => {
+  assert.match(client, /安装失败，请自行手动安装！/u);
+  assert.match(client, /tm-banner\.warn/u);
+  assert.match(client, /本机没有该存储盘/u);
+  assert.match(client, /请修改工作区文件夹/u);
+  assert.match(client, /tm-input-error/u);
+});
+
+check('plugin compatibility is checked before installation', () => {
+  const compat = fs.readFileSync(path.join(root, 'src', 'plugin-compat.mjs'), 'utf8');
+  const installer = fs.readFileSync(path.join(root, 'src', 'plugins.mjs'), 'utf8');
+  assert.match(compat, /export function satisfiesRange/u);
+  assert.match(compat, /export function unmetDshRequirements/u);
+  assert.match(installer, /PLUGIN_DSH_INCOMPATIBLE/u);
+  assert.match(installer, /安装失败，请自行手动安装！/u);
+});
+
+check('Windows application menu patch keeps the restore-point item visible', () => {
+  const menuPatch = fs.readFileSync(path.join(root, 'scripts', 'host-menu-patch.mjs'), 'utf8');
+  assert.match(menuPatch, /DSH一键还原点/u);
+  assert.match(menuPatch, /visible: true/u);
 });
 
 check('plugin.json matches package version', () => {

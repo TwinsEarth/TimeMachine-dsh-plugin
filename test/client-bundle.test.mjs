@@ -110,7 +110,7 @@ test('full panel wraps its body in a mouse-scrollable region', () => {
   assert.equal(scroll.props['data-tm-scroll'], 'true');
 });
 
-test('the sidebar entry auto-hides after 10 seconds and the caption after 30', () => {
+test('the sidebar entry auto-hides after 10 seconds while the caption stays', () => {
   const jobs = [];
   let nextId = 1;
   const timers = {
@@ -126,7 +126,7 @@ test('the sidebar entry auto-hides after 10 seconds and the caption after 30', (
   };
   const client = loadClient(timers);
   assert.equal(client.SIDEBAR_AUTO_HIDE_MS, 10_000);
-  assert.equal(client.CAPTION_AUTO_HIDE_MS, 30_000);
+  assert.equal(client.CAPTION_DISCOVERY_MS, 30_000);
   const { ctx, disposed } = fakeContext();
   const dispose = client.apply(ctx);
   const sidebarJob = jobs.find((job) => job.ms === client.SIDEBAR_AUTO_HIDE_MS);

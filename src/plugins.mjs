@@ -10,6 +10,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 
+import { readPackageManifestFromTarball, resolveDshRuntimeVersion, unmetDshRequirements } from './plugin-compat.mjs';
+
 /** The package doing the restore must never reinstall itself while running. */
 export const SELF_PLUGIN = '@twinsearth/timemachine-dsh-plugin';
 
@@ -221,9 +223,15 @@ export function resolvePnpm(execPath = process.execPath) {
 /**
  * Install third-party plugins. pnpm is preferred; npm is a fallback that uses
  * `--no-save` so the archived package.json is not rewritten by an installer.
+ *
+ * One package failing must not abort the whole restore: every package is
+ * attempted, failures are collected for the yellow UI warning, and the caller
+ * continues with the file/config restore.
+ *
  * @param {{
  *   profileDir: string, plugins: Array<{name: string, version?: string|null}>,
- *   packages?: Record<string,string>, runner?: typeof runProcess,
+ *   packages?: Record<string,string>, dshVersion?: string|null, manifests?: Record<string, object>,
+ *   checkCompatibility?: boolean, runner?: typeof runProcess,
  *   timeout_ms?: number, pnpmFile?: string|null, onProgress?: (event: object) => void,
  * }} input
  */
@@ -233,13 +241,15 @@ export async function reinstallPlugins(input) {
   const installed = [];
   const failed = [];
   const skipped = [];
+  const warnings = [];
   const plugins = Array.isArray(input.plugins) ? input.plugins : [];
-  if (plugins.length === 0) return { ok: true, manager: 'none', installed, failed, skipped };
+  if (plugins.length === 0) return { ok: true, complete: true, manager: 'none', runtime_version: null, installed, failed, skipped, warnings };
   if (!fs.existsSync(input.profileDir)) {
-    return { ok: false, reason_code: 'RESTORE_PROFILE_NOT_FOUND', detail: input.profileDir, manager: 'none', installed, failed, skipped };
+    return { ok: false, reason_code: 'RESTORE_PROFILE_NOT_FOUND', detail: input.profileDir, manager: 'none', installed, failed, skipped, warnings };
   }
   const pnpmFile = input.pnpmFile === undefined ? resolvePnpm() : input.pnpmFile;
   const manager = pnpmFile !== null && pnpmFile !== undefined ? 'pnpm' : 'npm';
+  const runtimeVersion = input.dshVersion ?? resolveDshRuntimeVersion({ profileDir: input.profileDir });
   for (const plugin of plugins) {
     const name = plugin?.name;
     if (!isSafePackageName(name)) {
@@ -252,16 +262,61 @@ export async function reinstallPlugins(input) {
     }
     const tarball = packages[name];
     const spec = typeof tarball === 'string' && tarball !== '' ? `file:${tarball}` : `${name}@latest`;
+
+    if (input.checkCompatibility !== false) {
+      let manifest = input.manifests?.[name];
+      if (manifest === undefined && typeof tarball === 'string' && tarball !== '') {
+        try {
+          manifest = readPackageManifestFromTarball(tarball);
+        } catch (error) {
+          warnings.push(`${name}：无法读取离线安装包的版本要求（${error instanceof Error ? error.message : String(error)}），继续安装。`);
+        }
+      }
+      if (manifest === undefined && (typeof tarball !== 'string' || tarball === '')) {
+        const viewed = await readRegistryManifest(runner, input.profileDir, name, input.timeout_ms);
+        if (viewed.ok) manifest = viewed.manifest;
+        else warnings.push(`${name}：无法读取 npm 版本要求（${viewed.detail}），继续安装。`);
+      }
+      if (manifest !== undefined && manifest !== null) {
+        if (runtimeVersion === null) {
+          warnings.push(`${name}：无法确认当前 DSH 客户端版本，未做兼容性检查。`);
+        } else {
+          const unmet = unmetDshRequirements(manifest, runtimeVersion);
+          if (Object.keys(unmet).length > 0) {
+            const requirement = Object.entries(unmet).map(([field, range]) => `${field} ${range}`).join('、');
+            const detail = `要求 ${requirement}，当前 DSH ${runtimeVersion}`;
+            skipped.push({
+              name,
+              spec,
+              reason_code: 'PLUGIN_DSH_INCOMPATIBLE',
+              reason: detail,
+              manifest_version: typeof manifest.version === 'string' ? manifest.version : null,
+              requirements: unmet,
+              runtime_version: runtimeVersion,
+            });
+            warnings.push(`${name}：与当前 DSH 不兼容（${detail}），已跳过安装。`);
+            continue;
+          }
+        }
+      }
+    }
+
     const args = manager === 'pnpm'
       ? ['--dir', input.profileDir, 'add', spec, '--reporter=append-only', '--prefer-online']
       : ['install', '--no-save', '--package-lock=false', '--omit=dev', '--prefer-online', spec];
     const command = manager === 'pnpm' ? process.execPath : npmCommand();
     const argv = manager === 'pnpm' ? [pnpmFile, ...args] : args;
     input.onProgress?.({ phase: 'install', name, spec, manager });
-    const result = await runner(command, argv, {
-      cwd: input.profileDir,
-      timeout_ms: input.timeout_ms ?? 240_000,
-    });
+    let result;
+    try {
+      result = await runner(command, argv, {
+        cwd: input.profileDir,
+        timeout_ms: input.timeout_ms ?? 240_000,
+      });
+    } catch (error) {
+      result = { code: null, stdout: '', stderr: '', error: error instanceof Error ? error.message : String(error) };
+    }
+    result = result ?? { code: null, stdout: '', stderr: '' };
     const row = {
       name,
       spec,
@@ -275,15 +330,7 @@ export async function reinstallPlugins(input) {
       installed.push(row);
     } else {
       failed.push({ ...row, error: result.error ?? null });
-      return {
-        ok: false,
-        reason_code: 'RESTORE_PLUGIN_INSTALL_FAILED',
-        detail: `${name}: ${manager} exited ${String(result.code)}${result.timed_out === true ? ' (timeout)' : ''}`,
-        manager,
-        installed,
-        failed,
-        skipped,
-      };
+      warnings.push(`${name}：安装失败，请自行手动安装！`);
     }
   }
   if (manager === 'npm') {
@@ -303,7 +350,30 @@ export async function reinstallPlugins(input) {
       fs.writeFileSync(pkgFile, `${JSON.stringify(pkg, null, 2)}\n`, 'utf8');
     } catch { /* a package.json write failure is reported by the next status, not here */ }
   }
-  return { ok: true, manager, installed, failed, skipped };
+  return { ok: true, complete: failed.length === 0, manager, runtime_version: runtimeVersion, installed, failed, skipped, warnings };
+}
+
+async function readRegistryManifest(runner, cwd, name, timeoutMs) {
+  let result;
+  try {
+    result = await runner(npmCommand(), ['view', `${name}@latest`, 'version', 'engines', 'peerDependencies', '--json'], {
+      cwd,
+      timeout_ms: Math.min(timeoutMs ?? 60_000, 60_000),
+    });
+  } catch (error) {
+    return { ok: false, detail: `npm view failed: ${error instanceof Error ? error.message : String(error)}` };
+  }
+  if (result?.code !== 0) {
+    return { ok: false, detail: `npm view exited ${String(result?.code)}${result?.timed_out === true ? ' (timeout)' : ''}` };
+  }
+  try {
+    const parsed = JSON.parse(String(result.stdout ?? '').trim());
+    const manifest = Array.isArray(parsed) ? parsed[0] : parsed;
+    if (manifest === null || typeof manifest !== 'object') return { ok: false, detail: 'npm view returned no manifest' };
+    return { ok: true, manifest };
+  } catch {
+    return { ok: false, detail: 'npm view returned invalid JSON' };
+  }
 }
 
 /**
