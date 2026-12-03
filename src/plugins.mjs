@@ -158,6 +158,23 @@ export function isProfilePackageAvailable(profileDir, name) {
 }
 
 /**
+ * Read the exact version installed in the target profile. The node_modules
+ * copy is the only source that is guaranteed to exist on this machine; an
+ * archived or restored package.json may still contain another machine's
+ * `file:` tarball path for the same package.
+ */
+export function installedPackageVersion(profileDir, name) {
+  if (!isSafePackageName(name)) return null;
+  const manifest = path.join(profileDir, 'node_modules', ...name.split('/'), 'package.json');
+  try {
+    const meta = JSON.parse(fs.readFileSync(manifest, 'utf8'));
+    return typeof meta?.version === 'string' && meta.version.trim() !== '' ? meta.version : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
  * Remove bundle/dependency entries that the target profile cannot resolve.
  * This keeps a restore from writing another machine's plugin manifest into a
  * profile where the plugin download failed or was skipped. The caller should
@@ -170,6 +187,7 @@ export function sanitizeProfilePackage(input) {
   const pkg = JSON.parse(JSON.stringify(source ?? {}));
   const droppedBundles = [];
   const droppedDependencies = [];
+  const normalizedDependencies = [];
   const available = (name) => isProfilePackageAvailable(profileDir, name) || installed.has(name);
 
   if (Array.isArray(pkg?.dsh?.profile?.bundles)) {
@@ -181,12 +199,24 @@ export function sanitizeProfilePackage(input) {
   }
   if (pkg.dependencies !== null && typeof pkg.dependencies === 'object' && !Array.isArray(pkg.dependencies)) {
     for (const name of Object.keys(pkg.dependencies)) {
-      if (available(name)) continue;
-      droppedDependencies.push(name);
-      delete pkg.dependencies[name];
+      if (!available(name)) {
+        droppedDependencies.push(name);
+        delete pkg.dependencies[name];
+        continue;
+      }
+      const installedVersion = installedPackageVersion(profileDir, name);
+      if (installedVersion !== null) {
+        pkg.dependencies[name] = installedVersion;
+        normalizedDependencies.push(name);
+      }
     }
   }
-  return { pkg, dropped_bundles: droppedBundles, dropped_dependencies: droppedDependencies };
+  return {
+    pkg,
+    dropped_bundles: droppedBundles,
+    dropped_dependencies: droppedDependencies,
+    normalized_dependencies: normalizedDependencies,
+  };
 }
 
 /**

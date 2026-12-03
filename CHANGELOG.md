@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.2.8 — 2026-12-04
+
+### 修复 `file:` 跨机依赖被原样写回目标 profile
+
+- `sanitizeProfilePackage` 现在优先读取目标 profile 的 `node_modules/<pkg>/package.json` 版本；对已安装依赖统一写成精确版本，而不是保留归档里的 `file:C:/Users/...tgz` 路径。
+- `restore.mjs` 在合并目标 profile 当前依赖时跳过已按本机安装版本归一化的条目，避免再次被旧的 `file:` 路径覆盖。
+- 覆盖 IM2A 现场：`@twinsearth/w2m-dsh-plugin` 归档依赖指向 `C:\Users\fangw\...`，目标机实际安装 `3.9.0`；旧逻辑保留 `file:`，pnpm 在卸载时抛 `ENOENT`。新逻辑写回 `3.9.0`。
+- 新增 `sanitizeProfilePackage` 单测：`file:` 依赖归一化为本机已安装版本。
+
+### 验证
+
+- `npm test` 37/37；`npm run check` 31/31；`npm run pack-check` 通过。
+- 未执行 npm/GitHub 发布；包已准备，等待确认。
+
 ## 0.2.7 — 2026-12-04
 
 ### 修复还原后 pnpm 供应链 allowlist 拦截插件安装/卸载

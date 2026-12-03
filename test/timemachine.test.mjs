@@ -541,6 +541,28 @@ test('sanitizeProfilePackage removes missing third-party bundles and dependencie
   }
 });
 
+test('sanitizeProfilePackage normalizes a file dependency to the installed version', () => {
+  const env = makeHome();
+  try {
+    const profileDir = path.join(env.home, 'profiles', env.profile);
+    writeInstalledPackage(profileDir, '@twinsearth/w2m-dsh-plugin', '3.9.0');
+    const pkg = {
+      name: 'dsh-profile',
+      private: true,
+      dsh: { profile: { bundles: [] } },
+      dependencies: {
+        '@twinsearth/w2m-dsh-plugin': 'file:C:/Users/fangw/.dsh/profiles/desktop/.w2m-update/twinsearth-w2m-dsh-plugin-3.9.1.tgz',
+      },
+    };
+    const result = sanitizeProfilePackage({ profileDir, pkg });
+    assert.equal(result.pkg.dependencies['@twinsearth/w2m-dsh-plugin'], '3.9.0');
+    assert.deepEqual(result.normalized_dependencies, ['@twinsearth/w2m-dsh-plugin']);
+    assert.deepEqual(result.dropped_dependencies, []);
+  } finally {
+    env.temp.remove();
+  }
+});
+
 test('filterProfilePatch drops rows for missing third-party plugins only', () => {
   const env = makeHome();
   try {
@@ -713,7 +735,7 @@ test('mounts the HTTP routes on a Connection registry', async () => {
     const statusResponse = await routes.get('GET /api/twinsearth/timemachine/status')({ method: 'GET' });
     const status = await statusResponse.json();
     assert.equal(status.ok, true);
-    assert.equal(status.version, '0.2.7');
+    assert.equal(status.version, '0.2.8');
     assert.equal(status.profile, env.profile);
 
     const statsResponse = await routes.get('GET /api/twinsearth/timemachine/stats')({ method: 'GET' });

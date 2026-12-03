@@ -127,3 +127,12 @@ node scripts/host-menu-patch.mjs --app-asar "D:\DSH\resources\app.asar" --restor
 - [x] 配置-only 还原同样执行 allowlist 合并
 - [ ] 在真实 DSH 客户端上验证“还原后直接卸载插件”全链路
 - [x] GitHub 与 npm 发布 `0.2.7`（2026-12-04）：[GitHub Release](https://github.com/TwinsEarth/TimeMachine-dsh-plugin/releases/tag/v0.2.7) / [npm](https://www.npmjs.com/package/@twinsearth/timemachine-dsh-plugin/v/0.2.7)
+
+### 0.2.8 `file:` 跨机依赖归一化
+
+- [x] `sanitizeProfilePackage` 优先读取目标 `node_modules` 的已安装版本，把依赖写成精确版本
+- [x] 已归一化的依赖不再被目标 profile 当前的 `file:` 路径覆盖
+- [x] 修复 IM2A 现场 `@twinsearth/w2m-dsh-plugin` 指向 `C:\Users\fangw\...tgz` 导致的 `ENOENT`
+- [x] 新增 `file:` 依赖归一化单测
+- [ ] 在真实 DSH 客户端上验证“修复后卸载/升级插件”全链路
+- [ ] 发布 `0.2.8`（等待确认）

@@ -780,7 +780,9 @@ export async function restorePoint(input) {
         installed: installedNames,
       });
       if (currentPackage?.dependencies !== null && typeof currentPackage?.dependencies === 'object') {
+        const normalized = new Set(sanitized.normalized_dependencies ?? []);
         for (const name of Object.keys(sanitized.pkg.dependencies ?? {})) {
+          if (normalized.has(name)) continue;
           if (typeof currentPackage.dependencies[name] === 'string') {
             sanitized.pkg.dependencies[name] = currentPackage.dependencies[name];
           }

@@ -209,6 +209,12 @@ npm run pack-check
 - 配置-only 还原：归档 `pnpm-workspace.yaml` 不含 allowlist、目标含旧 allowlist 与新版本 `node_modules`，断言还原后同时保留旧条目并补入 `@twinsearth/fang-dsh-plugin@3.12.3`。
 - 真实 DSH 客户端“还原后直接卸载插件”仍需人工验收。
 
+### 3.17 0.2.8 `file:` 依赖归一化（自动化通过）
+
+- `npm test` 37/37、`npm run check` 31/31。
+- `sanitizeProfilePackage`：归档依赖为 `file:C:/Users/fangw/...twinsearth-w2m-dsh-plugin-3.9.1.tgz`、目标 `node_modules` 已安装 `3.9.0`；断言依赖被改写为 `3.9.0`，且进入 `normalized_dependencies`。
+- 真实 DSH 客户端“修复后卸载/升级插件”仍需人工验收。
+
 ## 4. 待人工验收
 
 - 安装 tarball 到真实 DSH profile `desktop` 后：
