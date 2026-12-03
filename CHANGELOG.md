@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.1.3 — 2026-12-03
+
+### UI
+
+- 插件图标改为附图中的「Who Is Backing DeepSeek」图表，`package.json` 声明 `icon: "./icon.png"`，`icon.png` 随包发布，尺寸 512×512、体积低于 256 KiB。
+- `sidebar.panellist` 顶部入口会在插件启动 10 秒后自动隐藏，避免长期占用左侧导航；仍可从「设置 -> 通用 -> DSH 一键还原点」打开完整面板。
+- Windows 标题栏「DSH一键还原点」备用按钮会在启动 30 秒后自动隐藏。
+
+### 发布
+
+- npm 与 GitHub 同步发布 `0.1.3`；包内保留 `dsh.bundle.patch`、`dsh.client`、`repository` 与可复制的安装命令，满足插件市场静态抓取要求。
+
 ## 0.1.2 — 2026-12-03
 
 ### 市场发现与安装元数据

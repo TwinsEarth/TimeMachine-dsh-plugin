@@ -44,6 +44,29 @@ check('package exposes a server and a browser half', () => {
   assert.equal(pkg.dsh?.bundle?.patch, 'cordis.patch.yml');
 });
 
+check('marketplace discovery metadata is complete', () => {
+  assert.match(pkg.repository?.url ?? '', /github\.com\/TwinsEarth\/TimeMachine-dsh-plugin/u);
+  assert.equal(pkg.homepage, 'https://github.com/TwinsEarth/TimeMachine-dsh-plugin#readme');
+  assert.match(pkg.bugs?.url ?? '', /github\.com\/TwinsEarth\/TimeMachine-dsh-plugin\/issues/u);
+  assert.equal(pkg.publishConfig?.access, 'public');
+});
+
+check('plugin icon is a packaged 512x512 PNG under the market size limit', () => {
+  assert.equal(pkg.icon, './icon.png');
+  assert.ok(pkg.files.includes('icon.png'), 'icon.png must be shipped');
+  const bytes = fs.readFileSync(path.join(root, 'icon.png'));
+  assert.equal(bytes.subarray(1, 4).toString('ascii'), 'PNG');
+  assert.equal(bytes.readUInt32BE(16), 512);
+  assert.equal(bytes.readUInt32BE(20), 512);
+  assert.ok(bytes.length <= 256 * 1024, 'icon must stay below 256 KiB');
+});
+
+check('client bundle auto-hides both startup entries', () => {
+  assert.match(client, /SIDEBAR_AUTO_HIDE_MS = 10_000/u);
+  assert.match(client, /CAPTION_AUTO_HIDE_MS = 30_000/u);
+  assert.match(client, /scheduleAutoHide\(sidebarDisposer, SIDEBAR_AUTO_HIDE_MS\)/u);
+});
+
 check('plugin.json matches package version', () => {
   assert.equal(plugin.version, pkg.version);
   assert.equal(plugin.entry, 'lib/index.js');

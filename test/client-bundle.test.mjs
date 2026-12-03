@@ -6,7 +6,7 @@ import vm from 'node:vm';
 
 const BUNDLE = path.join(import.meta.dirname, '..', 'lib', 'client.js');
 
-function loadClient() {
+function loadClient(timers = null) {
   const source = fs.readFileSync(BUNDLE, 'utf8');
   let exports = null;
   const loaded = [];
@@ -14,6 +14,7 @@ function loadClient() {
     console,
     window: {
       location: { reload: () => {} },
+      ...(timers === null ? {} : { setTimeout: timers.setTimeout, clearTimeout: timers.clearTimeout }),
       __ModuleLoader__: {
         load: (entry) => {
           loaded.push(entry.id);
@@ -37,16 +38,10 @@ function loadClient() {
   return exports;
 }
 
-test('the browser bundle mounts all three UI surfaces and disposes them', () => {
-  const client = loadClient();
-  assert.equal(typeof client.apply, 'function');
-  assert.equal(Array.from(client.inject).join(','), 'slots,layout');
-  assert.equal(typeof client.MainPage, 'function');
-  assert.equal(typeof client.SettingsGeneralRow, 'function');
-  assert.equal(typeof client.SidebarEntry, 'function');
-
+function fakeContext() {
   const registered = [];
   const disposed = [];
+  const selected = [];
   const slots = {
     inject: (_seat, factory) => {
       factory();
@@ -56,13 +51,24 @@ test('the browser bundle mounts all three UI surfaces and disposes them', () => 
       registered.push(options);
     },
   };
-  const selected = [];
   const ctx = {
     slots,
     layout: { selectPanel: (id) => selected.push(id) },
     get: (name) => (name === 'layout' ? ctx.layout : undefined),
     effect: () => {},
   };
+  return { registered, disposed, selected, ctx };
+}
+
+test('the browser bundle mounts all three UI surfaces and disposes them', () => {
+  const client = loadClient();
+  assert.equal(typeof client.apply, 'function');
+  assert.equal(Array.from(client.inject).join(','), 'slots,layout');
+  assert.equal(typeof client.MainPage, 'function');
+  assert.equal(typeof client.SettingsGeneralRow, 'function');
+  assert.equal(typeof client.SidebarEntry, 'function');
+
+  const { registered, disposed, ctx } = fakeContext();
   const dispose = client.apply(ctx);
   assert.deepEqual(registered.map((row) => row.name), ['settings.general.item', 'sidebar.panellist', 'main']);
   assert.deepEqual(registered.map((row) => row.id ?? row.key), ['timemachine-general', 'timemachine', 'timemachine']);
@@ -82,6 +88,32 @@ test('the side entry label follows macOS and Windows', () => {
   assert.equal(client.sidebarLabel('macOS'), '时间机器');
   assert.equal(client.sidebarLabel('Win32'), '一键还原点');
   assert.equal(client.sidebarLabel('Linux x86_64'), '一键还原点');
+});
+
+test('the sidebar entry auto-hides after 10 seconds and the caption after 30', () => {
+  const jobs = [];
+  let nextId = 1;
+  const timers = {
+    setTimeout: (fn, ms) => {
+      const id = nextId++;
+      jobs.push({ id, fn, ms });
+      return id;
+    },
+    clearTimeout: (id) => {
+      const index = jobs.findIndex((job) => job.id === id);
+      if (index >= 0) jobs.splice(index, 1);
+    },
+  };
+  const client = loadClient(timers);
+  assert.equal(client.SIDEBAR_AUTO_HIDE_MS, 10_000);
+  assert.equal(client.CAPTION_AUTO_HIDE_MS, 30_000);
+  const { ctx, disposed } = fakeContext();
+  const dispose = client.apply(ctx);
+  const sidebarJob = jobs.find((job) => job.ms === client.SIDEBAR_AUTO_HIDE_MS);
+  assert.ok(sidebarJob, 'the sidebar entry must be scheduled to hide');
+  sidebarJob.fn();
+  assert.deepEqual(disposed, ['sidebar.panellist']);
+  dispose();
 });
 
 test('quick restore picks the newest local manual or automatic point', () => {
