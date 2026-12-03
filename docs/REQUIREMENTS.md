@@ -109,4 +109,4 @@ node scripts/host-menu-patch.mjs --app-asar "D:\DSH\resources\app.asar" --restor
 - [x] 导入/还原检测本机缺失的 Windows 存储盘，红字提示修改工作区文件夹
 - [x] Windows「应用」菜单补丁项 `visible: true`；纯插件标题栏入口常驻、标题栏重绘后补挂
 - [ ] 真实 DSH 客户端中「应用」菜单项与常驻标题栏按钮的点击验收
-- [ ] GitHub 与 npm 双通道发布 `0.2.5`（发布完成后勾选）
+- [x] GitHub 与 npm 双通道发布 `0.2.5`（2026-12-03）
