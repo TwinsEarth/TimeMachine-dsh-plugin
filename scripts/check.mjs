@@ -74,6 +74,14 @@ check('client bundle mounts the Windows caption entry', () => {
   assert.match(client, /data-timemachine-caption/u);
 });
 
+check('client bundle exposes the three general actions and adaptive sidebar entry', () => {
+  assert.match(client, /立即备份/u);
+  assert.match(client, /一键还原/u);
+  assert.match(client, /打开完整面板/u);
+  assert.match(client, /时间机器/u);
+  assert.match(client, /order: -100/u);
+});
+
 check('client bundle makes third-party plugin restore an explicit opt-in', () => {
   assert.match(client, /安装并还原第三方插件/u);
   assert.match(client, /installPlugins/u);

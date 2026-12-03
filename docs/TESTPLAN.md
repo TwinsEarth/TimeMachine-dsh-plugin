@@ -13,7 +13,7 @@ npm run pack-check
 测试文件：
 
 - `test/timemachine.test.mjs`：11 项服务端/路由用例
-- `test/client-bundle.test.mjs`：2 项浏览器 bundle 用例（合计 13）
+- `test/client-bundle.test.mjs`：4 项浏览器 bundle 用例（合计 15）
 
 覆盖矩阵：
 
@@ -34,6 +34,7 @@ npm run pack-check
 | 13 | 客户端包名 | bundle id 不含子路径 |
 | 14 | 标题栏备用入口 | bundle 含 `data-windows-menu`、`DSH一键还原点`、`data-timemachine-caption` |
 | 15 | 第三方插件手动开关 | bundle 含「安装并还原第三方插件」、`installPlugins`、`useSavedPackages` |
+| 16 | 通用设置快捷入口 / 侧栏自适应 | bundle 含「立即备份」「一键还原」「打开完整面板」「时间机器」、`order: -100` |
 
 ## 2. 零残留
 
@@ -69,7 +70,7 @@ npm run pack-check
 - 工作区：DS / 2Xray / default-workspace / IM2A / IM / Master
 - 说明：目标会话文件、注册表、配置均已写入临时 home；未触碰真实 profile
 
-### 3.4 临时真实宿主 UI 验收（profile `tmtest`，未触碰 `desktop`）
+### 3.4 临时真实宿主 UI 验收（0.1.0，profile `tmtest`，未触碰 `desktop`）
 
 - 通过 DSH CLI plugin manager 将 tarball 安装到临时 DSH home 的 `tmtest` profile
 - 启动 `dsh --profile tmtest --no-open --port 43124`，`/api/twinsearth/timemachine/health` 返回 200
@@ -127,12 +128,20 @@ npm run pack-check
 - 本次还原提示需要重启，原因是测试环境同一 `session-aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa` 已存在于 `UI` 和 `PluginPreview` 两个项目目录，`sessionPersistence.list()` 报 duplicate；这不是第三方插件开关导致，属于已知同名 Session ID 限制。
 - 标题栏按钮只做静态检查与无宿主时静默检查；真实 DSH 桌面客户端点击验收仍在待人工验收列表。
 
+### 3.8 0.1.1 UI 入口变更（静态通过，待真机点击）
+
+- `npm test` 15/15、`npm run check` 16/16、`npm run pack-check` 24 个文件。
+- 通用设置行含「立即备份」「一键还原」「打开完整面板」；「一键还原」复用 `/plan` 与 `/restore`，先显示还原计划确认弹窗。
+- 侧栏 `sidebar.panellist` 注册 `order: -100`；`sidebarLabel('MacIntel')` 返回「时间机器」，`sidebarLabel('Win32')` 返回「一键还原点」。
+- 真实宿主内点击「一键还原」并完成还原、macOS 真机侧栏文案仍待人工验收。
+
 ## 4. 待人工验收
 
 - 安装 tarball 到真实 DSH profile `desktop` 后：
-  - 通用设置出现「DSH 一键还原点」行
-  - 左上角侧栏出现入口
+  - 通用设置出现「DSH 一键还原点」行，含「立即备份」「一键还原」「打开完整面板」
+  - 左上角侧栏顶部出现入口：Windows「一键还原点」、macOS「时间机器」
   - 点击入口打开 `main` 面板
+  - 设置行「一键还原」打开还原计划确认弹窗，确认后完成还原并自动打开会话
   - 创建/还原按钮走真实 HTTP 路由
 - 真实 DSH 桌面客户端左上角标题栏：
   - 「应用 / 编辑」右侧出现「DSH一键还原点」
@@ -149,7 +158,7 @@ npm run pack-check
 
 ## 5. 回归门槛
 
-- `npm test` 13/13 通过
-- `npm run check` 15/15 通过
+- `npm test` 15/15 通过
+- `npm run check` 16/16 通过
 - `npm run pack-check` tarball 内容符合 `files`（24 个文件）
 - 任何失败先定位到具体断言，不通过放宽断言“修复”

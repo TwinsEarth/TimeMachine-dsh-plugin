@@ -2,7 +2,7 @@
 
 DSH 一键还原点（Time Machine）。它把 DSH 客户端的会话、工作区、配置与插件清单打包成一个可迁移的还原点，并在需要时把整台机器上的 DSH 恢复成还原点里的样子。
 
-- 版本：`0.1.0`
+- 版本：`0.1.1`
 - 宿主：DeepSeek Harness（DSH）桌面客户端 `0.2.x`
 - 平台：Windows / macOS / Linux（Windows 默认目录，macOS/Linux 由用户选择目录）
 - 许可：MIT
@@ -14,7 +14,7 @@ DSH 一键还原点（Time Machine）。它把 DSH 客户端的会话、工作�
 ### 1.1 一键还原点与定时还原点
 
 - 通用设置里的「DSH 一键还原点」行可以直接创建手动还原点。
-- 左侧「DSH 一键还原点」面板同样可以创建，还能设置每日自动还原点时间。
+- 左侧「时间机器 / 一键还原点」面板同样可以创建，还能设置每日自动还原点时间。
 - 自动还原点只会在 DSH 客户端运行时触发；DSH 未启动的时间段不会补跑。触发后会在 profile 的 `.timemachine/auto-slot.txt` 记录当天时间槽，避免同一分钟重复创建。
 
 ### 1.2 手动与自动分开存储、分开显示
@@ -126,8 +126,8 @@ sessions/<project-key>/<encoded-session-id>/
 
 ### 4. UI 入口
 
-1. **DSH 通用设置**：`设置 -> 通用` 里新增「DSH 一键还原点」一行，可直接立即备份或打开完整面板。
-2. **左上角侧栏**：`sidebar.panellist` 顶部新增「DSH 一键还原点」项，位置在品牌行下方、会话列表上方。点击打开完整面板。
+1. **DSH 通用设置**：`设置 -> 通用` 里新增「DSH 一键还原点」一行，可直接「立即备份」「一键还原」或「打开完整面板」。「一键还原」先打开还原计划确认弹窗，确认后还原最近一份手动/自动还原点，并自动打开还原后的会话。
+2. **左上角侧栏**：`sidebar.panellist` 顶部新增入口，位置在品牌行下方、会话列表上方。macOS 显示「时间机器」，Windows 显示「一键还原点」，点击打开完整面板。
 3. **Windows 标题栏（纯插件备用入口）**：插件运行时在左上角「应用 / 编辑」右侧追加「DSH一键还原点」按钮，点击直接打开完整面板。它不需要改 `app.asar`；只在 DSH 桌面客户端存在 `[data-windows-menu]` 时生效，用浏览器打开 Web UI 不会显示。
 4. **原生应用菜单（需求 4.2 的精确入口）**：包内提供 `scripts/host-menu-patch.mjs`，在 DSH 的 `app.asar` 的「应用 -> 开发者工具」后插入「DSH一键还原点」，点击后调用插件暴露的 `window.__DSH_TIMEMACHINE_OPEN__()` 打开面板。
 
@@ -154,7 +154,7 @@ node scripts/host-menu-patch.mjs --app-asar "D:\DSH\resources\app.asar" --restor
 
 ```powershell
 # 先在 DSH 客户端菜单「应用 -> 管理 dsh 命令」安装 CLI（如果尚未安装）
-dsh plugin --profile desktop add "file:E:\path\to\twinsearth-timemachine-dsh-plugin-0.1.0.tgz"
+dsh plugin --profile desktop add "file:E:\path\to\twinsearth-timemachine-dsh-plugin-0.1.1.tgz"
 ```
 
 如果 `dsh` 不在 PATH，也可以直接用 profile 目录里的 pnpm 安装，但安装后必须手动把包名加入 `profiles/desktop/package.json` 的 `dsh.profile.bundles`，否则 Loader 不会加载：
@@ -183,7 +183,7 @@ dsh plugin --profile desktop remove @twinsearth/timemachine-dsh-plugin
 
 ## 使用
 
-1. 打开 `设置 -> 通用 -> DSH 一键还原点`，或点击左上角「DSH 一键还原点」。
+1. 打开 `设置 -> 通用 -> DSH 一键还原点`，或点击左上角「时间机器 / 一键还原点」。
 2. Windows 首次默认使用 `D:\ToFuture`；macOS/Linux 点击「选择文件夹」。
 3. 勾选要备份的内容，点击「一键设置还原点」。
 4. 需要还原时，在手动/自动/导入页签选择还原点，点击「还原」。

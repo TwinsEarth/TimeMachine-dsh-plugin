@@ -119,8 +119,8 @@ service.restore -> restore.restorePoint
 
 | 槽位 | id/key | 作用 |
 | --- | --- | --- |
-| `settings.general.item` | `timemachine-general` | 通用设置一行：立即备份 / 打开 |
-| `sidebar.panellist` | `timemachine` | 左上角侧栏入口 |
+| `settings.general.item` | `timemachine-general` | 通用设置一行：立即备份 / 一键还原（计划确认）/ 打开完整面板 |
+| `sidebar.panellist` | `timemachine` | 左上角侧栏顶部入口（`order: -100`）；macOS「时间机器」、Windows「一键还原点」 |
 | `main` | key `timemachine` | 完整面板 |
 
 `layout.selectPanel('timemachine')` 依赖 `main` 注册项的 `options.key === 'timemachine'`。客户端必须声明 `inject: ['slots', 'layout']`；缺少 `layout` 时 Cordis 会在访问 `ctx.layout` 时抛 `cannot get property "layout" without inject`，整个客户端模块不会激活。`uiWorkspace` / `sessions` 用 `ctx.get` 可选读取，不加入硬注入；直接属性访问 `ctx.uiWorkspace` 会抛 `cannot get property "uiWorkspace" without inject`，这也是 0.1.0 修复过的坑。

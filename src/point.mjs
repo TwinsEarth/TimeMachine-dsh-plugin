@@ -122,7 +122,7 @@ function guideFor(input) {
     pinned: input.session.flags?.pinned === true,
     header: input.header,
     restore_hint:
-      'DSH -> 通用设置 -> DSH 一键还原点（或左侧“DSH 一键还原点”）-> 还原这份。' +
+      'DSH -> 通用设置 -> DSH 一键还原点（或左侧“时间机器 / 一键还原点”）-> 还原这份。' +
       '还原会把本文件写回 sessions/<project-key>/<Session ID>/，并写入工作区注册表；显示工作区需要重启 DSH 客户端。',
   };
 }
@@ -414,7 +414,7 @@ export async function createRestorePoint(input) {
       `plugins    : ${counts.plugins}`,
       '',
       '每个会话在 sessions/<project-key>/<Session ID>/ 下独立存放，并带有 RESTORE-GUIDE.json / .md。',
-      '在 DSH 中打开：通用设置 -> DSH 一键还原点，选择本文件还原。',
+      '在 DSH 中打开：通用设置 -> DSH 一键还原点，或左侧「时间机器 / 一键还原点」，选择本文件还原。',
       '',
       'Excluded on purpose:',
       ...point.exclusions.map((line) => `- ${line}`),

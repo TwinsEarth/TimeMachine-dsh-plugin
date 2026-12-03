@@ -18,10 +18,11 @@
 | 2.4 | 备份默认不选中已归档会话 | 已实现 | `sessionScope: active`；`selectSessions` | `selectSessions honours active, all and archived scopes` |
 | 2.5 | 一键还原时自动导入新 DSH 客户端工作区并显示 | 已实现 | `src/restore.mjs#registerRestoredWorkspaces` 通过运行中 `workspaceRegistry` 创建/复用工作区并 `attachSession`；`lib/client.js#openRestored` 刷新 sessions 后 `uiWorkspace.openSession` | 真实 API 198 会话 / 6 工作区 `live_registration.ok=true`、`restart_required=false`；UI 单会话还原后自动跳到真实会话 `OpenClaw 插件接线与端点实现`（工作区 `DS`） |
 | 3 | 保存/还原 DSH 全量配置（账户除外） | 已实现 | `src/scan.mjs#scanConfig`；`src/restore.mjs` 写回；凭据排除清单 | 计划+还原用例断言 `fontSize: 16` 与 `ui.json` |
-| 4.1 | 入口增加到 DSH 通用设置 | 已实现 | `settings.general.item` 槽位，id `timemachine-general` | 客户端 bundle 用例；临时真实宿主 UI 验收通过 |
-| 4.2 | 左上角（应用）下增加「DSH 一键还原点」 | **双入口**：纯插件标题栏备用按钮 + 宿主补丁原生菜单 | `lib/client.js#installCaptionEntry` 在 DSH 桌面端 `[data-windows-menu]` 的「应用 / 编辑」右侧追加按钮，点击打开面板；`scripts/host-menu-patch.mjs` 修改 `app.asar` 的 `applicationItems()`，在 `toggleDevTools` 后插入 `id: "twinsearth-timemachine-menu-v1"` | 标题栏按钮静态检查 + 临时 DSH 页面无宿主时不报错；`app.asar` 副本与本机真实 `D:\DSH\resources\app.asar` 均已 `patched:true`，备份 `app.asar.timemachine-backup` 已保留；其他机器仍需退出 DSH 后执行补丁命令；重启后菜单点击待验收 |
+| 4.1 | 通用设置入口 | 已实现 | `settings.general.item` 槽位，id `timemachine-general`；立即备份 / 一键还原（计划确认）/ 打开完整面板 | 客户端 bundle 用例；临时真实宿主 UI 验收通过 |
+| 4.2 | 左上角侧栏入口 | 已实现 | `sidebar.panellist`，id `timemachine`，`order: -100`；macOS「时间机器」、Windows「一键还原点」 | 客户端 bundle 用例断言顺序与自适应 label；临时真实宿主 UI 验收通过 |
+| 4.3 | 标题栏 / 原生菜单备用入口 | **双入口**：纯插件标题栏备用按钮 + 宿主补丁原生菜单 | `lib/client.js#installCaptionEntry` 在 DSH 桌面端 `[data-windows-menu]` 的「应用 / 编辑」右侧追加按钮，点击打开面板；`scripts/host-menu-patch.mjs` 修改 `app.asar` 的 `applicationItems()`，在 `toggleDevTools` 后插入 `id: "twinsearth-timemachine-menu-v1"` | 标题栏按钮静态检查 + 临时 DSH 页面无宿主时不报错；`app.asar` 副本与本机真实 `D:\DSH\resources\app.asar` 均已 `patched:true`，备份 `app.asar.timemachine-backup` 已保留；其他机器仍需退出 DSH 后执行补丁命令；重启后菜单点击待验收 |
 
-## 4.2 的实现方式与宿主限制
+## 4.2 / 4.3 的实现方式与宿主限制
 
 DSH 桌面端原生菜单由主进程 `D:\DSH\resources\app.asar` 内的 `applicationItems()` 硬编码，插件没有追加菜单项的 API；`DESKTOP_IPC.windowsMenu` 只接受 `application` / `edit` 两个菜单名。纯插件无法在「应用-开发者工具」下插入条目。
 
