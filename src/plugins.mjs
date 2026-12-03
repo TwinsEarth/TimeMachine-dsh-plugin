@@ -144,6 +144,93 @@ export function readProfilePlugins(input) {
   };
 }
 
+/**
+ * Whether a profile can resolve a package without asking the DSH installation.
+ * Official DSH bundles live in the app and third-party packages live under the
+ * profile's node_modules. We deliberately do not trust package.json alone: a
+ * restore may have written an archived dependency that was never installed.
+ */
+export function isProfilePackageAvailable(profileDir, name) {
+  if (!isSafePackageName(name)) return false;
+  if (name === SELF_PLUGIN || name.startsWith(OFFICIAL_SCOPE)) return true;
+  const segments = name.split('/');
+  return fs.existsSync(path.join(profileDir, 'node_modules', ...segments, 'package.json'));
+}
+
+/**
+ * Remove bundle/dependency entries that the target profile cannot resolve.
+ * This keeps a restore from writing another machine's plugin manifest into a
+ * profile where the plugin download failed or was skipped. The caller should
+ * surface `dropped_*` as a yellow restore warning.
+ */
+export function sanitizeProfilePackage(input) {
+  const profileDir = input?.profileDir;
+  const source = input?.pkg;
+  const installed = new Set(Array.isArray(input?.installed) ? input.installed : []);
+  const pkg = JSON.parse(JSON.stringify(source ?? {}));
+  const droppedBundles = [];
+  const droppedDependencies = [];
+  const available = (name) => isProfilePackageAvailable(profileDir, name) || installed.has(name);
+
+  if (Array.isArray(pkg?.dsh?.profile?.bundles)) {
+    pkg.dsh.profile.bundles = pkg.dsh.profile.bundles.filter((name) => {
+      if (available(name)) return true;
+      droppedBundles.push(name);
+      return false;
+    });
+  }
+  if (pkg.dependencies !== null && typeof pkg.dependencies === 'object' && !Array.isArray(pkg.dependencies)) {
+    for (const name of Object.keys(pkg.dependencies)) {
+      if (available(name)) continue;
+      droppedDependencies.push(name);
+      delete pkg.dependencies[name];
+    }
+  }
+  return { pkg, dropped_bundles: droppedBundles, dropped_dependencies: droppedDependencies };
+}
+
+/**
+ * Drop top-level cordis.patch.yml rows whose `name` is a third-party package
+ * that is not installed in the target profile. Rows without a name (pure
+ * config overrides) are preserved.
+ */
+export function filterProfilePatch(input) {
+  const profileDir = input?.profileDir;
+  const lines = String(input?.text ?? '').split(/\r?\n/u);
+  const output = [];
+  const dropped = [];
+  let block = [];
+  let blockName = null;
+  const flush = () => {
+    if (block.length === 0) return;
+    if (blockName !== null && isThirdParty(blockName) && !isProfilePackageAvailable(profileDir, blockName)) {
+      dropped.push(blockName);
+    } else {
+      output.push(...block);
+    }
+    block = [];
+    blockName = null;
+  };
+  for (const line of lines) {
+    if (/^-\s/u.test(line)) {
+      flush();
+      block = [line];
+      continue;
+    }
+    if (block.length > 0) {
+      block.push(line);
+      if (blockName === null) {
+        const match = /^\s{2}name:\s*['"]?([^'"\s]+)['"]?/u.exec(line);
+        if (match !== null) blockName = match[1];
+      }
+    } else {
+      output.push(line);
+    }
+  }
+  flush();
+  return { text: output.join('\n'), dropped };
+}
+
 /** A filesystem-safe stem for a plugin tarball name. */
 export function packageFileStem(name) {
   return String(name).replace(/^@/u, '').replace(/[\\/]/gu, '-').replace(/[^a-z0-9._-]/giu, '_');

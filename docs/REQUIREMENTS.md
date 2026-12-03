@@ -110,3 +110,11 @@ node scripts/host-menu-patch.mjs --app-asar "D:\DSH\resources\app.asar" --restor
 - [x] Windows「应用」菜单补丁项 `visible: true`；纯插件标题栏入口常驻、标题栏重绘后补挂
 - [ ] 真实 DSH 客户端中「应用」菜单项与常驻标题栏按钮的点击验收
 - [x] GitHub 与 npm 双通道发布 `0.2.5`（2026-12-03）
+
+### 0.2.6 还原配置兼容性修复
+
+- [x] 还原后的 `package.json` / `dsh.profile.bundles` 只保留本机可解析的第三方插件，未安装条目移除并黄色提示
+- [x] `cordis.patch.yml` 移除指向未安装第三方插件的顶层行
+- [x] `installPlugins:false` 的配置-only 还原不再写入归档中的未安装插件依赖
+- [ ] 在已被旧版本写坏的 profile 上验证回滚/修复后的真实 DSH 启动与卸载
+- [x] GitHub 与 npm 发布 `0.2.6`（2026-12-04）：[GitHub Release](https://github.com/TwinsEarth/TimeMachine-dsh-plugin/releases/tag/v0.2.6) / [npm](https://www.npmjs.com/package/@twinsearth/timemachine-dsh-plugin/v/0.2.6)

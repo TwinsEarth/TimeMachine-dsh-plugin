@@ -16,7 +16,7 @@ import { readArchive, readRestorePoint } from './point.mjs';
 import { mergeRegistry, registryDocument, registrySummary } from './registry.mjs';
 import { inspectSessionBuffer, isV4Header, remapSessionCwd } from './session-log.mjs';
 import { normalizeRegistry } from './scan.mjs';
-import { reinstallPlugins, SELF_PLUGIN } from './plugins.mjs';
+import { filterProfilePatch, reinstallPlugins, sanitizeProfilePackage, SELF_PLUGIN } from './plugins.mjs';
 import { atomicWriteFile, atomicWriteJson, copyFileDurable, ensureDir, isInside, readJson, safeSegment, sha256, stamp } from './util/fs.mjs';
 import { encodeSegment, missingDriveForPath, projectKey, profileDir, resolveDshHome, sessionDir } from './util/paths.mjs';
 
@@ -301,7 +301,7 @@ export function planRestore(input) {
     if (!archive.map.has(rel)) return { ok: false, reason_code: RESTORE_CODES.PLUGIN_PACKAGE_INVALID, detail: `${name}: ${rel} is missing` };
   }
   if (includeConfig && !includePlugins && plugins.length === 0 && (point.plugins ?? []).length > 0) {
-    warnings.push('本还原点包含第三方插件清单，但本次未勾选“安装第三方插件”；配置里仍会写入插件条目，DSH 可能提示插件缺失。');
+    warnings.push('本还原点包含第三方插件清单，但本次未勾选“安装第三方插件”；配置中只保留本机已安装的插件条目。');
   }
   const overwrites = sessions.filter((session) => session.action === 'overwrite').length;
   if (overwrites > 0) warnings.push(`${overwrites} 个同名会话已存在，会被本还原点覆盖；覆盖前会写入 .timemachine-backups。`);
@@ -760,30 +760,63 @@ export async function restorePoint(input) {
       };
     }
 
-    // pnpm writes the installed versions into package.json. Re-apply the
-    // archived package metadata, but keep the versions that were just installed.
-    const archived = plan.config_buffers?.find((row) => row.target_rel === `profiles/${profile}/package.json`);
-    if (archived !== undefined) {
-      try {
-        const current = JSON.parse(fs.readFileSync(packageFile, 'utf8'));
-        const next = JSON.parse(archived.buffer.toString('utf8'));
-        next.dependencies = isObject(next.dependencies) ? next.dependencies : {};
-        if (isObject(current.dependencies)) {
-          for (const row of install.installed ?? []) {
-            if (typeof current.dependencies[row.name] === 'string') next.dependencies[row.name] = current.dependencies[row.name];
+  }
+
+  // The archive may come from a machine with a larger plugin set. Never write
+  // a package.json / cordis.patch.yml entry that the target profile cannot
+  // resolve: DSH refuses the whole profile at boot and the plugin manager
+  // becomes unusable. This runs even when the user chose "config only"
+  // (installPlugins=false), which previously copied the archived dependency
+  // list without installing any of it.
+  const profileWarnings = [];
+  const archivedPackage = plan.config_buffers?.find((row) => row.target_rel === `profiles/${profile}/package.json`);
+  if (archivedPackage !== undefined) {
+    try {
+      const currentPackage = JSON.parse(fs.readFileSync(path.join(profilePath, 'package.json'), 'utf8'));
+      const installedNames = Array.isArray(install?.installed) ? install.installed.map((row) => row.name) : [];
+      const sanitized = sanitizeProfilePackage({
+        profileDir: profilePath,
+        pkg: JSON.parse(archivedPackage.buffer.toString('utf8')),
+        installed: installedNames,
+      });
+      if (currentPackage?.dependencies !== null && typeof currentPackage?.dependencies === 'object') {
+        for (const name of Object.keys(sanitized.pkg.dependencies ?? {})) {
+          if (typeof currentPackage.dependencies[name] === 'string') {
+            sanitized.pkg.dependencies[name] = currentPackage.dependencies[name];
           }
         }
-        plan.configOverrides = { [`profiles/${profile}/package.json`]: Buffer.from(`${JSON.stringify(next, null, 2)}\n`, 'utf8') };
-      } catch { /* keep the archived package.json */ }
-    }
+      }
+      plan.configOverrides = plan.configOverrides ?? {};
+      plan.configOverrides[`profiles/${profile}/package.json`] = Buffer.from(`${JSON.stringify(sanitized.pkg, null, 2)}\n`, 'utf8');
+      const dropped = [...new Set([...sanitized.dropped_bundles, ...sanitized.dropped_dependencies])];
+      if (dropped.length > 0) {
+        profileWarnings.push(`以下第三方插件未安装，已从还原后的 package.json 移除：${dropped.join('、')}。`);
+      }
+    } catch { /* keep the archived package.json if it cannot be sanitized */ }
   }
+
+  const archivedPatch = plan.config_buffers?.find((row) => row.target_rel === `profiles/${profile}/cordis.patch.yml`);
+  if (archivedPatch !== undefined) {
+    try {
+      const original = archivedPatch.buffer.toString('utf8');
+      const filtered = filterProfilePatch({ profileDir: profilePath, text: original });
+      if (filtered.text !== original) {
+        plan.configOverrides = plan.configOverrides ?? {};
+        plan.configOverrides[`profiles/${profile}/cordis.patch.yml`] = Buffer.from(filtered.text, 'utf8');
+      }
+      if (filtered.dropped.length > 0) {
+        profileWarnings.push(`以下插件未安装，已从还原后的 cordis.patch.yml 移除配置：${[...new Set(filtered.dropped)].join('、')}。`);
+      }
+    } catch { /* keep the archived patch if it cannot be filtered */ }
+  }
+  const restoreWarnings = [...(Array.isArray(install?.warnings) ? install.warnings : []), ...profileWarnings];
   const liveRegistry = input.workspaceRegistry ?? null;
   const applied = applyRestore(plan, {
     configOverrides: plan.configOverrides,
     backupDir,
     skipRegistry: liveRegistry !== null,
   });
-  if (!applied.ok) return { ...applied, stage: 'file-restore', plugins: install, plugin_warnings: Array.isArray(install?.warnings) ? install.warnings : [] };
+  if (!applied.ok) return { ...applied, stage: 'file-restore', plugins: install, plugin_warnings: restoreWarnings };
 
   let live = null;
   if (liveRegistry !== null) {
@@ -795,7 +828,7 @@ export async function restorePoint(input) {
     point: plan.point,
     stage: 'restored',
     plugins: install,
-    plugin_warnings: Array.isArray(install?.warnings) ? install.warnings : [],
+    plugin_warnings: restoreWarnings,
     restore: applied,
     workspaces: live?.workspaces ?? applied.workspaces,
     display: live?.display ?? null,

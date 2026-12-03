@@ -193,6 +193,15 @@ npm run pack-check
 - 标题栏用例：客户端 bundle 断言 `CAPTION_AUTO_HIDE_MS` 已移除、`CAPTION_DISCOVERY_MS=30_000`，标题栏按钮不再定时移除；原生菜单补丁静态断言 `visible: true`。
 - 真实 DSH 客户端「应用」菜单点击、常驻标题栏按钮出现/点击和缺失盘现场仍未做人工点击验收。
 
+### 3.15 0.2.6 还原配置清理（自动化通过）
+
+- `npm test` 34/34、`npm run check` 30/30。
+- `sanitizeProfilePackage`：归档 `package.json` 中同时存在官方包、已安装第三方包、未安装第三方包；断言 `bundles` 与 `dependencies` 只保留官方和本机 `node_modules` 可解析项，未安装项进入 `dropped_*`。
+- `filterProfilePatch`：`cordis.patch.yml` 中官方行、已安装第三方行保留，未安装第三方行整块移除。
+- 配置-only 还原：`installPlugins:false` 时，归档中的 `dshmarket` 不再出现在目标 `package.json` 的 `bundles` / `dependencies`。
+- 失败安装还原：runner 返回失败时，还原仍完成，`plugin_warnings` 含「安装失败，请自行手动安装！」，目标 `package.json` 不含失败的 `dshmarket`。
+- 真实 DSH 的旧坏 profile 回滚/修复仍需人工执行并重启验收。
+
 ## 4. 待人工验收
 
 - 安装 tarball 到真实 DSH profile `desktop` 后：
@@ -229,7 +238,7 @@ npm run pack-check
 
 ## 5. 回归门槛
 
-- `npm test` 32/32 通过
+- `npm test` 34/34 通过
 - `npm run check` 30/30 通过
-- `npm run pack-check` tarball 内容符合 `files`（34 个文件，390.3 KiB）
+- `npm run pack-check` tarball 内容符合 `files`（34 个文件，398.8 KiB）
 - 任何失败先定位到具体断言，不通过放宽断言“修复”

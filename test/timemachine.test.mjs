@@ -9,7 +9,7 @@ import { repairRestorePointGuides } from '../src/guide-repair.mjs';
 import { readArchive, inspectRestorePoint } from '../src/point.mjs';
 import { createRestorePoint, importRestorePoint, listCategory, pruneCategory, selectSessions } from '../src/point.mjs';
 import { planRestore, applyRestore, registerRestoredWorkspaces, restorePoint } from '../src/restore.mjs';
-import { reinstallPlugins } from '../src/plugins.mjs';
+import { filterProfilePatch, reinstallPlugins, sanitizeProfilePackage } from '../src/plugins.mjs';
 import { readPackageManifestFromTarball, satisfiesRange, unmetDshRequirements } from '../src/plugin-compat.mjs';
 import { createManual, getStatus, readSettings, saveSettings, writeSettings } from '../src/service.mjs';
 import { registerRoutes } from '../src/plugin.mjs';
@@ -194,6 +194,9 @@ test('restorePoint skips plugin installation when installPlugins is false and wr
     assert.equal(result.ok, true, result.detail);
     assert.equal(result.stage, 'restored');
     assert.ok(result.pre_restore_dir && fs.existsSync(result.pre_restore_dir));
+    const targetPackage = JSON.parse(fs.readFileSync(path.join(target.home, 'profiles', target.profile, 'package.json'), 'utf8'));
+    assert.equal(targetPackage.dsh.profile.bundles.includes('dshmarket'), false, 'config-only restore must not add an uninstalled bundle');
+    assert.equal(targetPackage.dependencies?.dshmarket, undefined, 'config-only restore must not add an uninstalled dependency');
   } finally {
     source.temp.remove();
     target.temp.remove();
@@ -236,6 +239,9 @@ test('restorePoint continues file restore when a third-party plugin install fail
     assert.ok(result.plugins.failed.length >= 1);
     assert.match(result.plugin_warnings.join('\n'), /安装失败，请自行手动安装！/u);
     assert.ok(fs.existsSync(target.workspacePath), 'the workspace must still be restored');
+    const targetPackage = JSON.parse(fs.readFileSync(path.join(target.home, 'profiles', target.profile, 'package.json'), 'utf8'));
+    assert.equal(targetPackage.dsh.profile.bundles.includes('dshmarket'), false, 'failed bundles must not be written to the profile');
+    assert.equal(targetPackage.dependencies?.dshmarket, undefined, 'failed dependencies must not be written to the profile');
   } finally {
     source.temp.remove();
     target.temp.remove();
@@ -451,6 +457,64 @@ test('DSH semver evaluation handles engines ranges and prereleases', () => {
   assert.deepEqual(unmetDshRequirements({ engines: { dsh: '>=0.3.0' } }, '0.2.5'), { 'engines.dsh': '>=0.3.0' });
 });
 
+test('sanitizeProfilePackage removes missing third-party bundles and dependencies', () => {
+  const env = makeHome();
+  try {
+    const profileDir = path.join(env.home, 'profiles', env.profile);
+    const available = path.join(profileDir, 'node_modules', '@example', 'available');
+    fs.mkdirSync(available, { recursive: true });
+    fs.writeFileSync(path.join(available, 'package.json'), '{}\n');
+    const pkg = {
+      name: 'dsh-profile',
+      private: true,
+      dsh: { profile: { bundles: ['@deepseek-ai/dsh-base', '@example/available', '@example/missing', 'dshmarket'] } },
+      dependencies: {
+        '@deepseek-ai/dsh-base': '1.0.0',
+        '@example/available': '1.0.0',
+        '@example/missing': '1.0.0',
+        dshmarket: '1.0.0',
+      },
+    };
+    const result = sanitizeProfilePackage({ profileDir, pkg });
+    assert.deepEqual(result.pkg.dsh.profile.bundles, ['@deepseek-ai/dsh-base', '@example/available']);
+    assert.deepEqual(Object.keys(result.pkg.dependencies).sort(), ['@deepseek-ai/dsh-base', '@example/available'].sort());
+    assert.deepEqual(result.dropped_bundles, ['@example/missing', 'dshmarket']);
+    assert.deepEqual(result.dropped_dependencies, ['@example/missing', 'dshmarket']);
+  } finally {
+    env.temp.remove();
+  }
+});
+
+test('filterProfilePatch drops rows for missing third-party plugins only', () => {
+  const env = makeHome();
+  try {
+    const profileDir = path.join(env.home, 'profiles', env.profile);
+    const w2m = path.join(profileDir, 'node_modules', '@twinsearth', 'w2m-dsh-plugin');
+    fs.mkdirSync(w2m, { recursive: true });
+    fs.writeFileSync(path.join(w2m, 'package.json'), '{}\n');
+    const text = [
+      '- id: ui-theme',
+      '  name: "@deepseek-ai/dsh-base"',
+      '  config:',
+      '    fontSize: 16',
+      '- id: missing',
+      '  name: "@example/missing"',
+      '  disabled: false',
+      '- id: w2m',
+      '  name: "@twinsearth/w2m-dsh-plugin"',
+      '  disabled: false',
+      '',
+    ].join('\n');
+    const result = filterProfilePatch({ profileDir, text });
+    assert.doesNotMatch(result.text, /@example\/missing/u);
+    assert.match(result.text, /@deepseek-ai\/dsh-base/u);
+    assert.match(result.text, /@twinsearth\/w2m-dsh-plugin/u);
+    assert.deepEqual(result.dropped, ['@example/missing']);
+  } finally {
+    env.temp.remove();
+  }
+});
+
 test('missing Windows drive detection is explicit and testable', () => {
   assert.equal(missingDriveForPath('Z:\\workspace', { platform: 'win32', exists: () => false }), 'Z:');
   assert.equal(missingDriveForPath('C:\\workspace', { platform: 'win32', exists: () => true }), null);
@@ -560,7 +624,7 @@ test('mounts the HTTP routes on a Connection registry', async () => {
     const statusResponse = await routes.get('GET /api/twinsearth/timemachine/status')({ method: 'GET' });
     const status = await statusResponse.json();
     assert.equal(status.ok, true);
-    assert.equal(status.version, '0.2.5');
+    assert.equal(status.version, '0.2.6');
     assert.equal(status.profile, env.profile);
 
     const statsResponse = await routes.get('GET /api/twinsearth/timemachine/stats')({ method: 'GET' });

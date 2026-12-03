@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.2.6 — 2026-12-04
+
+### 修复还原后 DSH profile 无法启动
+
+- 还原后不再原样写回归档 `package.json`：只保留本机 `node_modules` 能解析的第三方依赖与 `dsh.profile.bundles`；安装失败、DSH 不兼容或未安装的条目自动移除，并写入 `plugin_warnings` 黄色提示。
+- `cordis.patch.yml` 同步过滤：移除 `name` 指向未安装第三方插件的顶层行，避免 DSH 启动时继续报 `cannot resolve profile bundle`。
+- 修复“只还原配置、不安装插件”路径：`installPlugins:false` 时也不会把归档中的第三方插件依赖写进当前 profile，只保留本机已安装插件。
+- 覆盖 bug：还原到没有目标插件的机器后，`package.json` 残留 `@twinsearth/ai-prison-dsh-plugin`、`billion-context`、`dshmarket`、`dsh-ops`、`dsh-context` 等条目，导致 DSH 无法解析 profile bundle、插件管理器无法卸载。
+
+### 验证
+
+- `npm test` 34/34；`npm run check` 30/30。
+- 新增 `sanitizeProfilePackage`、`filterProfilePatch` 单测，以及失败安装/配置-only 还原后 `package.json` 不含未安装插件的断言。
+- GitHub 与 npm 双通道发布 `0.2.6`（2026-12-04）。
+
 ## 0.2.5 — 2026-12-03
 
 ### 还原不中断

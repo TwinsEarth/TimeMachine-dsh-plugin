@@ -103,7 +103,9 @@ service.plan -> restore.planRestore
 service.restore -> restore.restorePoint
   可选：备份当前 package.json / cordis.patch.yml
   可选：reinstallPlugins（仅当用户在还原计划弹窗勾选「安装并还原第三方插件」；pnpm add name@latest / npm fallback）
-  可选：用归档 package.json 覆盖，但保留刚安装版本
+  可选：清洗归档 package.json / cordis.patch.yml
+    只保留本机 node_modules 可解析的第三方依赖与 bundles
+    移除未安装插件的 patch 行；失败/跳过条目写入 plugin_warnings
   applyRestore
     写 session / attachment / config
     写前把已存在文件复制到 .timemachine-backups/<timestamp>/
@@ -193,6 +195,7 @@ service.restore -> restore.restorePoint
 - 还原写入前生成预还原副本；校验失败回滚新增文件、删除新建空目录。
 - 第三方插件逐个安装；单个安装失败只记入 `plugins.failed` 并产生黄色提示「安装失败，请自行手动安装！」，会话、附件、配置和工作区继续应用。只有 profile 不存在或离线包结构不可读等致命错误才返回 `stage: plugin-install` 并恢复 `package.json` / `cordis.patch.yml`；`node_modules` 可能处于部分更新状态，这是已知权衡。
 - 安装前 `src/plugin-compat.mjs` 读取插件 `engines.dsh` 或 DSH peer 依赖，与 `resources/runtime/primary-runtime/runtime.json` 的 `desktopVersion` 比对；不满足时标记 `PLUGIN_DSH_INCOMPATIBLE` 并跳过，避免安装后才被 DSH 启动拒绝。
+- 写回 `package.json` / `cordis.patch.yml` 前再次按目标 profile 的 `node_modules` 清洗：第三方包不存在时从 `bundles`、`dependencies` 和 patch 行中移除，并写入 `plugin_warnings`。DSH 会因单个无法解析的 bundle 拒绝启动整个 profile，这一步保证“安装失败不中断”不会演变成“客户端无法加载、插件无法卸载”。
 - Windows 下 `planRestore` 对每个目标工作区检查盘符是否存在；缺失时返回 `path_issues` 并让计划弹窗红字提示、禁用确认。`restorePoint` 和 `applyRestore` 均二次拒绝，防止绕过 UI 写不存在的盘。
 
 ## 8. 原生菜单补丁
