@@ -1,6 +1,6 @@
 {
   "name": "@twinsearth/timemachine-dsh-plugin",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "DSH 一键还原点：手动/自动双还原点、会话与工作区完整备份、第三方插件 latest 重装、配置迁移与一键还原。",
   "type": "module",
   "exports": {
@@ -42,9 +42,22 @@
   "keywords": [
     "dsh",
     "dsh-plugin",
+    "dsh-bundle",
+    "deepseek-harness",
     "backup",
     "restore",
     "timemachine"
   ],
-  "license": "MIT"
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/TwinsEarth/TimeMachine-dsh-plugin.git"
+  },
+  "homepage": "https://github.com/TwinsEarth/TimeMachine-dsh-plugin#readme",
+  "bugs": {
+    "url": "https://github.com/TwinsEarth/TimeMachine-dsh-plugin/issues"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
 }

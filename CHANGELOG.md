@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.2 — 2026-12-03
+
+### 市场发现与安装元数据
+
+- `package.json` 增加 `repository`、`homepage`、`bugs`，指向真实 GitHub 仓库 `TwinsEarth/TimeMachine-dsh-plugin`。
+- `package.json` 增加 `publishConfig.access: public`，并补充 `dsh-bundle`、`deepseek-harness` 关键词。
+- README 增加可直接复制的 npm 安装命令：`dsh plugin --profile web add @twinsearth/timemachine-dsh-plugin`。
+- GitHub 仓库补充 `dsh-plugin`、`dsh`、`deepseek-harness` 等 topics。
+
 ## 0.1.1 — 2026-12-03
 
 ### UI 入口

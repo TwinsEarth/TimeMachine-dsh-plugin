@@ -2,7 +2,7 @@
 
 DSH 一键还原点（Time Machine）。它把 DSH 客户端的会话、工作区、配置与插件清单打包成一个可迁移的还原点，并在需要时把整台机器上的 DSH 恢复成还原点里的样子。
 
-- 版本：`0.1.1`
+- 版本：`0.1.2`
 - 宿主：DeepSeek Harness（DSH）桌面客户端 `0.2.x`
 - 平台：Windows / macOS / Linux（Windows 默认目录，macOS/Linux 由用户选择目录）
 - 许可：MIT
@@ -154,7 +154,17 @@ node scripts/host-menu-patch.mjs --app-asar "D:\DSH\resources\app.asar" --restor
 
 ```powershell
 # 先在 DSH 客户端菜单「应用 -> 管理 dsh 命令」安装 CLI（如果尚未安装）
-dsh plugin --profile desktop add "file:E:\path\to\twinsearth-timemachine-dsh-plugin-0.1.1.tgz"
+# 从 npm 安装（推荐）
+dsh plugin --profile web add @twinsearth/timemachine-dsh-plugin
+
+# 桌面客户端 profile 名为 desktop 时
+dsh plugin --profile desktop add @twinsearth/timemachine-dsh-plugin
+```
+
+离线安装可使用 GitHub Release 或本地 tarball：
+
+```powershell
+dsh plugin --profile desktop add "file:E:\path\to\twinsearth-timemachine-dsh-plugin-0.1.2.tgz"
 ```
 
 如果 `dsh` 不在 PATH，也可以直接用 profile 目录里的 pnpm 安装，但安装后必须手动把包名加入 `profiles/desktop/package.json` 的 `dsh.profile.bundles`，否则 Loader 不会加载：
