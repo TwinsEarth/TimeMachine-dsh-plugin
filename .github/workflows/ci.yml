@@ -21,6 +21,11 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          # This repository uses Git SHA-256 object IDs. Fetch a branch name
+          # instead of the 64-character event SHA, which checkout@v4 truncates.
+          ref: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.ref || github.ref_name }}
+          repository: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name || github.repository }}
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
