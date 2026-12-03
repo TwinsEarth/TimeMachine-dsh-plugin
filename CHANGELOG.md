@@ -8,6 +8,7 @@
 - `cordis.patch.yml` 同步过滤：移除 `name` 指向未安装第三方插件的顶层行，避免 DSH 启动时继续报 `cannot resolve profile bundle`。
 - 修复“只还原配置、不安装插件”路径：`installPlugins:false` 时也不会把归档中的第三方插件依赖写进当前 profile，只保留本机已安装插件。
 - 覆盖 bug：还原到没有目标插件的机器后，`package.json` 残留 `@twinsearth/ai-prison-dsh-plugin`、`billion-context`、`dshmarket`、`dsh-ops`、`dsh-context` 等条目，导致 DSH 无法解析 profile bundle、插件管理器无法卸载。
+- Windows 标题栏纯插件入口标签由「DSH一键还原点」改为「还原点」，按钮仍常驻。
 
 ### 验证
 

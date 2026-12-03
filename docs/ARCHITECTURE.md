@@ -222,7 +222,7 @@ click: 取 focused/first BrowserWindow -> show/focus -> executeJavaScript("windo
 ```
 document.querySelector('[data-windows-menu]')
   -> host.shadowRoot.querySelector('[role="menubar"]')
-  -> append <button role="menuitem" data-timemachine-caption>DSH一键还原点</button>
+  -> append <button role="menuitem" data-timemachine-caption>还原点</button>
 click -> window.__DSH_TIMEMACHINE_OPEN__()
 ```
 

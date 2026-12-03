@@ -159,7 +159,7 @@ check('client bundle requires react only', () => {
 
 check('client bundle mounts the Windows caption entry', () => {
   assert.match(client, /data-windows-menu/u);
-  assert.match(client, /DSH一键还原点/u);
+  assert.match(client, /element\.textContent = '还原点'/u);
   assert.match(client, /data-timemachine-caption/u);
 });
 

@@ -36,7 +36,7 @@ DSH 桌面端原生菜单由主进程 `D:\DSH\resources\app.asar` 内的 `applic
 
 因此提供两条路径：
 
-1. **纯插件备用按钮（无需改宿主）**：`lib/client.js#installCaptionEntry` 在 Windows 桌面客户端的 `[data-windows-menu]` open shadowRoot 里追加「DSH一键还原点」按钮。它位于「应用 / 编辑」右侧，不在「应用」下拉菜单内；浏览器 Web UI 没有该宿主节点，不会显示。
+1. **纯插件备用按钮（无需改宿主）**：`lib/client.js#installCaptionEntry` 在 Windows 桌面客户端的 `[data-windows-menu]` open shadowRoot 里追加「还原点」按钮。它位于「应用 / 编辑」右侧，不在「应用」下拉菜单内；浏览器 Web UI 没有该宿主节点，不会显示。
 2. **原生菜单补丁（精确入口）**：`scripts/host-menu-patch.mjs` 修改 `app.asar`，在「应用 -> 开发者工具」后插入「DSH一键还原点」。
 
 本包的 `scripts/host-menu-patch.mjs` 用宿主补丁实现精确入口：

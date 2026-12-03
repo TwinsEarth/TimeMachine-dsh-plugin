@@ -32,7 +32,7 @@ npm run pack-check
 | 11 | HTTP 路由 | 假 Connection registry 挂载、status/create/confirm 校验/settings |
 | 12 | 客户端 bundle | 三个槽位注册、卸载、包名裸 specifier、`slots,layout` 注入 |
 | 13 | 客户端包名 | bundle id 不含子路径 |
-| 14 | 标题栏备用入口 | bundle 含 `data-windows-menu`、`DSH一键还原点`、`data-timemachine-caption` |
+| 14 | 标题栏备用入口 | bundle 含 `data-windows-menu`、`还原点`、`data-timemachine-caption` |
 | 15 | 第三方插件手动开关 | bundle 含「安装并还原第三方插件」、`installPlugins`、`useSavedPackages` |
 | 16 | 通用设置快捷入口 / 侧栏自适应 | bundle 含「立即备份」「一键还原」「打开完整面板」「时间机器」、`order: -100` |
 | 17 | 文件夹结构树 | 创建返回 `tree`；根目录、顶层文件、`sessions/`、中文说明与精确大小；`/inspect` 返回同一棵树 |
@@ -217,7 +217,7 @@ npm run pack-check
   - 创建卡片下方显示绿色「一键修复会话引导」；点击后返回检查/修复/无需修改/失败数量
   - 插件管理器详情显示五项能力，不再回退到包名
 - 真实 DSH 桌面客户端左上角标题栏：
-  - 「应用 / 编辑」右侧出现「DSH一键还原点」
+  - 「应用 / 编辑」右侧出现「还原点」
   - 启动 30 秒后按钮仍存在，标题栏重绘后也不会消失
   - 点击打开插件面板；关闭/卸载插件后按钮消失
   - 浏览器 Web UI 不显示该按钮（无 `[data-windows-menu]`），属预期
