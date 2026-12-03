@@ -2,7 +2,7 @@
 
 DSH 一键还原点（Time Machine）。它把 DSH 客户端的会话、工作区、配置与插件清单打包成一个可迁移的还原点，并在需要时把整台机器上的 DSH 恢复成还原点里的样子。
 
-- 版本：`0.2.0`
+- 版本：`0.2.1`
 - 宿主：DeepSeek Harness（DSH）桌面客户端 `0.2.x`
 - 平台：Windows / macOS / Linux（Windows 默认目录，macOS/Linux 由用户选择目录）
 - 许可：MIT
@@ -35,6 +35,21 @@ DSH 一键还原点（Time Machine）。它把 DSH 客户端的会话、工作�
 ### 1.4 文件夹详情
 
 完整面板倒数第二个区块是「文件夹详情」：创建或导入完成后，自动选中新还原点并读取归档结构；也可以从下拉框或还原点行的「文件夹」按钮切换。树按真实路径展示 `manifest.json`、`README.txt`、`RESTORE-POINT.json`、`sessions/`、`attachments/`、`profiles/` 等目录，右侧逐项给出中文说明和文件大小。同一时间只展开一个目录，切换还原点时会重置展开状态。
+
+### 1.5 标题与插件详情
+
+完整面板标题按操作系统自适应：Windows 为「DeepSeekHarness：一键还原点」，macOS 为「DeepSeekHarness：时间机器」；左侧栏入口仍保持短标签「一键还原点 / 时间机器」。
+
+插件管理器的标题和详情由 `locale/en.json`、`locale/zh.json` 与 `docs/DETAIL.en.md`、`docs/DETAIL.zh.md` 提供。中文详情固定为：
+
+```
+DSH 一键还原点：
+1.手动/自动双还原点
+2.会话与工作区完整备份
+3.第三方插件 latest 重装
+4.配置迁移与一键还原
+5.一键修复会话引导
+```
 
 ### 2.1 用户插件：内置与实验性
 
@@ -159,16 +174,16 @@ node scripts/host-menu-patch.mjs --app-asar "D:\DSH\resources\app.asar" --restor
 ```powershell
 # 先在 DSH 客户端菜单「应用 -> 管理 dsh 命令」安装 CLI（如果尚未安装）
 # 从 npm 安装（推荐）
-dsh plugin --profile web add @twinsearth/timemachine-dsh-plugin
+dsh plugin --profile web add @twinsearth/timemachine-dsh-plugin@0.2.1
 
 # 桌面客户端 profile 名为 desktop 时
-dsh plugin --profile desktop add @twinsearth/timemachine-dsh-plugin
+dsh plugin --profile desktop add @twinsearth/timemachine-dsh-plugin@0.2.1
 ```
 
 离线安装可使用 GitHub Release 或本地 tarball：
 
 ```powershell
-dsh plugin --profile desktop add "file:E:\path\to\twinsearth-timemachine-dsh-plugin-0.2.0.tgz"
+dsh plugin --profile desktop add "file:E:\path\to\twinsearth-timemachine-dsh-plugin-0.2.1.tgz"
 ```
 
 如果 `dsh` 不在 PATH，也可以直接用 profile 目录里的 pnpm 安装，但安装后必须手动把包名加入 `profiles/desktop/package.json` 的 `dsh.profile.bundles`，否则 Loader 不会加载：
@@ -212,7 +227,7 @@ npm run check     # 静态交付检查
 npm run pack-check
 ```
 
-测试覆盖：手动/自动创建、范围选择、保留份数、计划与还原、跳过插件安装、导入、设置持久化、损坏归档拒绝、HTTP 路由挂载、客户端 bundle 槽位注册、侧栏入口 10 秒自动隐藏与标题栏按钮 30 秒自动隐藏、文件夹结构树与单分支展开、运行中 `workspaceRegistry` 实时注册。真实客户端验收记录见 `docs/TESTPLAN.md`。
+测试覆盖：手动/自动创建、范围选择、保留份数、计划与还原、跳过插件安装、导入、设置持久化、损坏归档拒绝、HTTP 路由挂载、客户端 bundle 槽位注册、侧栏入口 10 秒自动隐藏与标题栏按钮 30 秒自动隐藏、标题随系统自适应、locale 五项详情、文件夹结构树与单分支展开、运行中 `workspaceRegistry` 实时注册。真实客户端验收记录见 `docs/TESTPLAN.md`。
 
 ## 数据与安全
 

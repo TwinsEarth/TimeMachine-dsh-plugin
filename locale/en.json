@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "DeepSeekHarness: Restore Point",
+    "description": "DSH restore points:\n1. Manual and automatic restore points\n2. Full session and workspace backup\n3. Reinstall third-party plugins at npm latest\n4. Migrate configuration and restore in one step\n5. Repair session restore guides in one step",
+    "detail": "docs/DETAIL.en.md"
+  }
+}

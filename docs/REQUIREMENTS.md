@@ -11,6 +11,8 @@
 | 1.4 | 文件夹详情区（倒数第二位置） | 已实现 | `lib/client.js#FolderDetails` 位于还原点列表之后、说明与边界之前；创建/导入后自动展开；下拉框与行内「文件夹」按钮切换 | 客户端 bundle 用例断言 `FolderDetails`、`isTreePathOpen`；创建/检查路由断言 `tree` |
 | 1.5 | 备份文件夹结构树 + 中文说明 | 已实现 | `src/tree.mjs#buildPointTree`；创建返回 `tree`；`src/service.mjs#inspectPoint` 返回同一棵树 | `creates one manual point...` 断言根目录、顶层文件、`sessions/` 与大小；`inspect` 路由断言 |
 | 1.6 | 单分支展开，其余折叠 | 已实现 | `FolderDetails` 单一 `expandedPath`；`isTreePathOpen` 只保留祖先链；切换还原点重置 | `folder details lists every healthy point and opens only one tree branch` |
+| 1.7 | 插件标题随系统自适应 | 已实现 | `lib/client.js#panelTitle`：Windows「DeepSeekHarness：一键还原点」、macOS「DeepSeekHarness：时间机器」；完整面板 `h2` 与 `main` 槽位 label 共用 | `the panel title follows macOS and Windows`；静态检查 `client bundle keeps the adaptive panel title` |
+| 1.8 | 插件详情五项能力 | 已实现 | `locale/zh.json` `meta.description` 与 `docs/DETAIL.zh.md`；`locale/en.json` / `docs/DETAIL.en.md` 为英文对照 | `plugin display metadata is localized and carries the five capabilities`；`pack-check` 包含 `locale` 与详情文档 |
 | 2.1 | 用户插件（内置/实验性）开启、关闭、参数配置 | 已实现 | `src/plugins.mjs#readProfilePlugins` 读取 bundles/rows/disabled；配置原文随 `cordis.patch.yml` 备份；`pluginInventory` 展示 | 创建用例断言 `status.plugins.user` 与实验性插件 |
 | 2.2 | 第三方插件列表，DSH 内由用户手动触发一键自动安装并还原 NPM latest，恢复原配置 | 已实现（真实网络安装待验收） | `lib/client.js` 还原计划弹窗「安装并还原第三方插件」勾选框，默认勾选，可取消；`src/plugins.mjs#reinstallPlugins`；`src/restore.mjs#restorePoint` 安装后重放 package.json 并保留新版本 | 临时 DSH 页面确认 2 个插件时显示勾选框且可切换；`restorePoint skips plugin installation...`；真机 11 个第三方插件清单；联网 latest 仅用假 runner 验证 |
 | 2.2 | 不保存安装包，可手动勾选同时备份安装包 | 已实现 | `includePluginPackages`；`packPluginTarballs`；还原优先 `file:` tarball | 默认 `false` 静态检查 |
@@ -65,6 +67,8 @@ node scripts/host-menu-patch.mjs --app-asar "D:\DSH\resources\app.asar" --restor
 - [x] 纯插件 Windows 标题栏备用按钮（`installCaptionEntry`；静态检查 + 浏览器无宿主不报错）
 - [x] 原生「应用-开发者工具」菜单补丁器（asar 副本验证）
 - [x] 完整面板「文件夹详情」区与备份结构树（创建后自动展开，单分支）
+- [x] 插件标题随系统自适应（Windows / macOS）
+- [x] 插件管理器五项能力详情（locale + detail 文档）
 - [x] 预还原副本与失败回滚
 
 ### P1（增强）
@@ -83,4 +87,5 @@ node scripts/host-menu-patch.mjs --app-asar "D:\DSH\resources\app.asar" --restor
 - [x] 真实 `D:\DSH\resources\app.asar` 原生菜单补丁（已 `patched:true`，`app.asar.timemachine-backup` 已保留）
 - [ ] 重启 DSH 后点击「应用 -> 开发者工具 -> DSH一键还原点」验收
 - [ ] 第三方插件真实联网 latest 安装验收
-- [ ] npm 发布（按约定不主动执行）
+- [x] npm 与 GitHub 发布 `0.2.1`
+- [ ] 插件管理器标题/详情在真实 DSH 中的渲染验收

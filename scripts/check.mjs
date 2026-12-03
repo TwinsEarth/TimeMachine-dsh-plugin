@@ -18,6 +18,9 @@ const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'))
 const plugin = JSON.parse(fs.readFileSync(path.join(root, 'plugin.json'), 'utf8'));
 const patch = fs.readFileSync(path.join(root, 'cordis.patch.yml'), 'utf8');
 const client = fs.readFileSync(path.join(root, 'lib', 'client.js'), 'utf8');
+const localeEn = JSON.parse(fs.readFileSync(path.join(root, 'locale', 'en.json'), 'utf8'));
+const localeZh = JSON.parse(fs.readFileSync(path.join(root, 'locale', 'zh.json'), 'utf8'));
+const detailZh = fs.readFileSync(path.join(root, 'docs', 'DETAIL.zh.md'), 'utf8');
 const failures = [];
 
 const check = (label, work) => {
@@ -51,6 +54,26 @@ check('marketplace discovery metadata is complete', () => {
   assert.equal(pkg.publishConfig?.access, 'public');
 });
 
+check('plugin display metadata is localized and carries the five capabilities', () => {
+  assert.equal(pkg.exports['./locale/*.json'], './locale/*.json');
+  assert.ok(pkg.files.includes('locale'), 'locale files must be shipped');
+  assert.equal(localeZh.meta.title, 'DeepSeekHarness：一键还原点');
+  assert.equal(localeZh.meta.description, 'DSH 一键还原点：\n1.手动/自动双还原点\n2.会话与工作区完整备份\n3.第三方插件 latest 重装\n4.配置迁移与一键还原\n5.一键修复会话引导');
+  assert.equal(localeZh.meta.detail, 'docs/DETAIL.zh.md');
+  assert.equal(localeEn.meta.title, 'DeepSeekHarness: Restore Point');
+  assert.match(detailZh, /1\. 手动\/自动双还原点/u);
+  assert.match(detailZh, /5\. 一键修复会话引导/u);
+  assert.match(plugin.description, /一键修复会话引导/u);
+});
+
+check('client bundle keeps the adaptive panel title', () => {
+  assert.match(client, /function panelTitle\(/u);
+  assert.match(client, /DeepSeekHarness：时间机器/u);
+  assert.match(client, /DeepSeekHarness：一键还原点/u);
+  assert.match(client, /h\('h2', \{ className: 'tm-title' \}, panelTitle\(\)\)/u);
+  assert.match(client, /label: \(\) => panelTitle\(\)/u);
+});
+
 check('plugin icon is a packaged 512x512 PNG under the market size limit', () => {
   assert.equal(pkg.icon, './icon.png');
   assert.ok(pkg.files.includes('icon.png'), 'icon.png must be shipped');
@@ -68,6 +91,7 @@ check('client bundle auto-hides both startup entries', () => {
 });
 
 check('plugin.json matches package version', () => {
+  assert.equal(plugin.name, 'DeepSeekHarness：一键还原点');
   assert.equal(plugin.version, pkg.version);
   assert.equal(plugin.entry, 'lib/index.js');
   assert.equal(plugin.client, 'lib/client.js');

@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.2.1 — 2026-12-03
+
+### 标题与插件详情
+
+- 完整面板标题改为随系统自适应：Windows「DeepSeekHarness：一键还原点」，macOS「DeepSeekHarness：时间机器」；`main` 槽位标签同步使用同一标题。
+- 新增 `locale/en.json`、`locale/zh.json` 与 `docs/DETAIL.en.md`、`docs/DETAIL.zh.md`，插件管理器不再回退到包名 `@twinsearth/timemachine-dsh-plugin`。
+- 中文详情改为五项能力：手动/自动双还原点、会话与工作区完整备份、第三方插件 latest 重装、配置迁移与一键还原、一键修复会话引导。
+- `package.json` 增加 `./locale/*.json` 导出与 `locale` 打包目录；`plugin.json` 名称/描述同步。
+
+### 发布
+
+- npm 与 GitHub 同步发布 `0.2.1`。
+
 ## 0.2.0 — 2026-12-03
 
 ### 文件夹详情

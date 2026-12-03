@@ -74,10 +74,12 @@ test('the browser bundle mounts all three UI surfaces and disposes them', () => 
   assert.deepEqual(registered.map((row) => row.id ?? row.key), ['timemachine-general', 'timemachine', 'timemachine']);
   const general = registered.find((row) => row.name === 'settings.general.item');
   const sidebar = registered.find((row) => row.name === 'sidebar.panellist');
+  const main = registered.find((row) => row.name === 'main');
   assert.equal(typeof general.inject().open, 'function');
   assert.equal(typeof general.inject().onRestoreDone, 'function');
   assert.equal(sidebar.order, -100);
   assert.equal(sidebar.label(), '一键还原点');
+  assert.equal(main.label(), 'DeepSeekHarness：一键还原点');
   dispose();
   assert.equal(disposed.length, 3);
 });
@@ -88,6 +90,14 @@ test('the side entry label follows macOS and Windows', () => {
   assert.equal(client.sidebarLabel('macOS'), '时间机器');
   assert.equal(client.sidebarLabel('Win32'), '一键还原点');
   assert.equal(client.sidebarLabel('Linux x86_64'), '一键还原点');
+});
+
+test('the panel title follows macOS and Windows', () => {
+  const client = loadClient();
+  assert.equal(client.panelTitle('MacIntel'), 'DeepSeekHarness：时间机器');
+  assert.equal(client.panelTitle('macOS'), 'DeepSeekHarness：时间机器');
+  assert.equal(client.panelTitle('Win32'), 'DeepSeekHarness：一键还原点');
+  assert.equal(client.panelTitle('Linux x86_64'), 'DeepSeekHarness：一键还原点');
 });
 
 test('the sidebar entry auto-hides after 10 seconds and the caption after 30', () => {

@@ -144,6 +144,12 @@ service.restore -> restore.restorePoint
 
 树的前端只保留一个 `expandedPath`。`isTreePathOpen(path, openPath)` 只展开该路径本身及其祖先链，因此同一时间只有一个分支；切换还原点会重置为根节点展开。
 
+### 6.2 标题与插件管理元信息
+
+`lib/client.js#panelTitle()` 与 `sidebarLabel()` 共用 `isMacPlatform()`：完整面板 `h2`、`main` 槽位 label 使用 `DeepSeekHarness：一键还原点`（Windows）或 `DeepSeekHarness：时间机器`（macOS），侧栏入口仍用短标签。
+
+插件管理器读取包根的 `locale/en.json`、`locale/zh.json`：`meta.title` 提供显示标题，`meta.description` 提供五项能力说明，`meta.detail` 指向 `docs/DETAIL.en.md` / `docs/DETAIL.zh.md`。这些资源不参与运行时激活，`package.json#exports` 暴露 `./locale/*.json`，`files` 包含 `locale` 与 `docs`。
+
 ## 7. 并发与失败
 
 - 服务端所有写操作经过 `guarded` 单操作互斥；并发的第二个请求返回 409。

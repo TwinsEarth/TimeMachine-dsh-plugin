@@ -13,7 +13,7 @@ npm run pack-check
 测试文件：
 
 - `test/timemachine.test.mjs`：11 项服务端/路由用例
-- `test/client-bundle.test.mjs`：7 项浏览器 bundle 用例（合计 18）
+- `test/client-bundle.test.mjs`：8 项浏览器 bundle 用例（合计 19）
 
 覆盖矩阵：
 
@@ -38,6 +38,9 @@ npm run pack-check
 | 17 | 文件夹结构树 | 创建返回 `tree`；根目录、顶层文件、`sessions/`、中文说明与精确大小；`/inspect` 返回同一棵树 |
 | 18 | 单分支展开 | 所有健康还原点进入下拉框；`isTreePathOpen` 只展开目标路径与祖先链，其他分支折叠 |
 | 19 | 树渲染 | 自定义 `createElement` 断言中文说明、文件大小、切换分支后旧分支折叠 |
+| 20 | 标题自适应 | `panelTitle('Win32')` 返回「DeepSeekHarness：一键还原点」，`panelTitle('MacIntel')` 返回「DeepSeekHarness：时间机器」；`main` 槽位 label 同步 |
+
+> 矩阵按断言主题列出，部分用例同时覆盖多个主题；自动化用例总数为 19。
 
 ## 2. 零残留
 
@@ -147,6 +150,14 @@ npm run pack-check
 - `isTreePathOpen` 只保留目标路径及祖先链，保证同一时间只展开一个分支。
 - 真实宿主内点击树节点、切换下拉框、创建后自动滚动到文件夹详情仍待人工点击验收。
 
+### 3.10 0.2.1 标题与插件详情（静态通过，待真机渲染）
+
+- `npm test` 19/19、`npm run check` 23/23、`npm run pack-check` 30 个文件。
+- 完整面板标题与 `main` 槽位 label 使用 `panelTitle()`：Windows「DeepSeekHarness：一键还原点」，macOS「DeepSeekHarness：时间机器」。
+- `locale/zh.json` 的 `meta.description` 与 `docs/DETAIL.zh.md` 保持五项能力原文；`locale/en.json` / `docs/DETAIL.en.md` 提供英文对照。
+- `package.json` 暴露 `./locale/*.json`，`files` 包含 `locale`；`pack-check` 确认 30 个文件。
+- 插件管理器中的标题和详情渲染仍待在真实 DSH 中验收。
+
 ## 4. 待人工验收
 
 - 安装 tarball 到真实 DSH profile `desktop` 后：
@@ -156,6 +167,8 @@ npm run pack-check
   - 设置行「一键还原」打开还原计划确认弹窗，确认后完成还原并自动打开会话
   - 创建/还原按钮走真实 HTTP 路由
   - 创建完成后「文件夹详情」自动选中新还原点并显示树；多个还原点切换时只展开一个分支
+  - 完整面板标题：Windows「DeepSeekHarness：一键还原点」，macOS「DeepSeekHarness：时间机器」
+  - 插件管理器详情显示五项能力，不再回退到包名
 - 真实 DSH 桌面客户端左上角标题栏：
   - 「应用 / 编辑」右侧出现「DSH一键还原点」
   - 点击打开插件面板；关闭/卸载插件后按钮消失
@@ -171,7 +184,7 @@ npm run pack-check
 
 ## 5. 回归门槛
 
-- `npm test` 18/18 通过
-- `npm run check` 21/21 通过
-- `npm run pack-check` tarball 内容符合 `files`（26 个文件）
+- `npm test` 19/19 通过
+- `npm run check` 23/23 通过
+- `npm run pack-check` tarball 内容符合 `files`（30 个文件）
 - 任何失败先定位到具体断言，不通过放宽断言“修复”
