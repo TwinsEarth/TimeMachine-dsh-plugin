@@ -518,7 +518,7 @@ export async function reinstallPlugins(input) {
         }
       }
       if (manifest === undefined && (typeof tarball !== 'string' || tarball === '')) {
-        const viewed = await readRegistryManifest(runner, input.profileDir, name, input.timeout_ms);
+        const viewed = await readRegistryManifest(runner, input.profileDir, name, input.timeout_ms, manager === 'pnpm' ? pnpmFile : null);
         if (viewed.ok) manifest = viewed.manifest;
         else warnings.push(`${name}：无法读取 npm 版本要求（${viewed.detail}），继续安装。`);
       }
@@ -547,8 +547,8 @@ export async function reinstallPlugins(input) {
     }
 
     const args = manager === 'pnpm'
-      ? ['--dir', input.profileDir, 'add', spec, '--reporter=append-only', '--prefer-online']
-      : ['install', '--no-save', '--package-lock=false', '--omit=dev', '--prefer-online', spec];
+      ? ['--dir', input.profileDir, 'add', spec, '--reporter=append-only']
+      : ['install', '--no-save', '--package-lock=false', '--omit=dev', spec];
     const command = manager === 'pnpm' ? process.execPath : npmCommand();
     const argv = manager === 'pnpm' ? [pnpmFile, ...args] : args;
     input.onProgress?.({ phase: 'install', name, spec, manager });
@@ -598,27 +598,47 @@ export async function reinstallPlugins(input) {
   return { ok: true, complete: failed.length === 0, manager, runtime_version: runtimeVersion, installed, failed, skipped, warnings };
 }
 
-async function readRegistryManifest(runner, cwd, name, timeoutMs) {
-  let result;
-  try {
-    result = await runner(npmCommand(), ['view', `${name}@latest`, 'version', 'engines', 'peerDependencies', '--json'], {
-      cwd,
-      timeout_ms: Math.min(timeoutMs ?? 60_000, 60_000),
+async function readRegistryManifest(runner, cwd, name, timeoutMs, pnpmFile = null) {
+  const attempts = [];
+  if (typeof pnpmFile === 'string' && pnpmFile !== '') {
+    attempts.push({
+      command: process.execPath,
+      argv: [pnpmFile, 'view', `${name}@latest`, 'version', 'engines', 'peerDependencies', '--json'],
     });
-  } catch (error) {
-    return { ok: false, detail: `npm view failed: ${error instanceof Error ? error.message : String(error)}` };
   }
-  if (result?.code !== 0) {
-    return { ok: false, detail: `npm view exited ${String(result?.code)}${result?.timed_out === true ? ' (timeout)' : ''}` };
+  attempts.push({
+    command: npmCommand(),
+    argv: ['view', `${name}@latest`, 'version', 'engines', 'peerDependencies', '--json'],
+  });
+  let lastDetail = 'npm view failed';
+  for (const attempt of attempts) {
+    let result;
+    try {
+      result = await runner(attempt.command, attempt.argv, {
+        cwd,
+        timeout_ms: Math.min(timeoutMs ?? 60_000, 60_000),
+      });
+    } catch (error) {
+      lastDetail = `npm view failed: ${error instanceof Error ? error.message : String(error)}`;
+      continue;
+    }
+    if (result?.code !== 0) {
+      lastDetail = `npm view exited ${String(result?.code)}${result?.timed_out === true ? ' (timeout)' : ''}`;
+      continue;
+    }
+    try {
+      const parsed = JSON.parse(String(result.stdout ?? '').trim());
+      const manifest = Array.isArray(parsed) ? parsed[0] : parsed;
+      if (manifest === null || typeof manifest !== 'object') {
+        lastDetail = 'npm view returned no manifest';
+        continue;
+      }
+      return { ok: true, manifest };
+    } catch {
+      lastDetail = 'npm view returned invalid JSON';
+    }
   }
-  try {
-    const parsed = JSON.parse(String(result.stdout ?? '').trim());
-    const manifest = Array.isArray(parsed) ? parsed[0] : parsed;
-    if (manifest === null || typeof manifest !== 'object') return { ok: false, detail: 'npm view returned no manifest' };
-    return { ok: true, manifest };
-  } catch {
-    return { ok: false, detail: 'npm view returned invalid JSON' };
-  }
+  return { ok: false, detail: lastDetail };
 }
 
 /**

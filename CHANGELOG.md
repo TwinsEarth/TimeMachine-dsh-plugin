@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.2.9 — 2026-12-04
+
+### 修复第三方插件还原时安装命令被 pnpm 11 拒绝
+
+- 移除插件安装命令中的 `--prefer-online`。DSH 自带 pnpm `11.28.5` 不支持该参数，在线 `name@latest` 与本地 `file:<tarball>` 两条路径都会在启动阶段报 `Unknown option: 'prefer-online'` 并退出 1。
+- npm 兜底分支同步移除该参数，避免 pnpm 不可用时再次命中同一问题。
+- 新增本地 tarball 回归测试：分别覆盖 pnpm 主路径与 npm 兜底，断言 spec 为 `file:<tarball>` 且不传 `--prefer-online`。
+
+### 验证
+
+- `npm test` 39/39；`npm run check` 31/31；`npm run pack-check` 通过。
+
 ## 0.2.8 — 2026-12-04
 
 ### 修复 `file:` 跨机依赖被原样写回目标 profile

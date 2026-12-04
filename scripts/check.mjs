@@ -124,6 +124,7 @@ check('plugin compatibility is checked before installation', () => {
   assert.match(compat, /export function unmetDshRequirements/u);
   assert.match(installer, /PLUGIN_DSH_INCOMPATIBLE/u);
   assert.match(installer, /安装失败，请自行手动安装！/u);
+  assert.doesNotMatch(installer, /--prefer-online/u);
 });
 
 check('restore merges the pnpm minimumReleaseAge allowlist', () => {

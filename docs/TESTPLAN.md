@@ -215,6 +215,12 @@ npm run pack-check
 - `sanitizeProfilePackage`：归档依赖为 `file:C:/Users/fangw/...twinsearth-w2m-dsh-plugin-3.9.1.tgz`、目标 `node_modules` 已安装 `3.9.0`；断言依赖被改写为 `3.9.0`，且进入 `normalized_dependencies`。
 - 真实 DSH 客户端“修复后卸载/升级插件”仍需人工验收。
 
+### 3.18 0.2.9 第三方插件安装参数兼容（自动化通过）
+
+- `npm test` 39/39、`npm run check` 31/31、`npm run pack-check` 通过。
+- `local tarball installs use supported flags for pnpm and npm`：本地 tarball 分别走 pnpm 主路径和 npm 兜底，断言 spec 为 `file:<tarball>`，且两条命令都不包含 `--prefer-online`。
+- 真实 DSH 客户端安装 `0.2.9` 后的插件设置页仍需人工验收。
+
 ## 4. 待人工验收
 
 - 安装 tarball 到真实 DSH profile `desktop` 后：

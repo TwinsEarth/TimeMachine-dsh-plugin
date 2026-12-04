@@ -476,6 +476,72 @@ test('plugin installation collects failures instead of aborting the restore', as
   }
 });
 
+test('pnpm install uses supported flags and pnpm view for compatibility', async () => {
+  const env = makeHome();
+  try {
+    const profile = path.join(env.home, 'profiles', env.profile);
+    const pnpmFile = path.join(profile, 'pnpm.mjs');
+    const calls = [];
+    const result = await reinstallPlugins({
+      profileDir: profile,
+      plugins: [{ name: '@example/plugin-a' }],
+      dshVersion: '0.2.2',
+      pnpmFile,
+      runner: async (command, argv) => {
+        calls.push({ command, argv });
+        if (argv[1] === 'view') return { code: 0, stdout: JSON.stringify({ version: '1.0.0' }), stderr: '' };
+        return { code: 0, stdout: '', stderr: '' };
+      },
+    });
+    assert.equal(result.ok, true);
+    const view = calls.find((call) => call.argv[1] === 'view');
+    assert.ok(view, 'pnpm must be used to read the registry manifest');
+    assert.equal(view.command, process.execPath);
+    assert.equal(view.argv[0], pnpmFile);
+    const add = calls.find((call) => call.argv.includes('add'));
+    assert.ok(add, 'the plugin must still be installed');
+    assert.equal(add.argv.includes('--prefer-online'), false, 'pnpm 11 rejects --prefer-online');
+  } finally {
+    env.temp.remove();
+  }
+});
+
+test('local tarball installs use supported flags for pnpm and npm', async () => {
+  const env = makeHome();
+  try {
+    const profile = path.join(env.home, 'profiles', env.profile);
+    const tarball = path.join(env.home, 'plugin-a.tgz');
+    fs.writeFileSync(tarball, 'not-a-real-tarball');
+    const cases = [
+      { pnpmFile: path.join(profile, 'pnpm.mjs'), manager: 'pnpm' },
+      { pnpmFile: null, manager: 'npm' },
+    ];
+    for (const row of cases) {
+      const calls = [];
+      const result = await reinstallPlugins({
+        profileDir: profile,
+        plugins: [{ name: '@example/plugin-a' }],
+        packages: { '@example/plugin-a': tarball },
+        checkCompatibility: false,
+        pnpmFile: row.pnpmFile,
+        runner: async (command, argv) => {
+          calls.push({ command, argv });
+          return { code: 0, stdout: '', stderr: '' };
+        },
+      });
+      assert.equal(result.ok, true);
+      assert.equal(result.manager, row.manager);
+      assert.equal(result.installed.length, 1);
+      const install = calls[calls.length - 1];
+      assert.ok(install, `${row.manager} install call must exist`);
+      assert.ok(install.argv.includes(`file:${tarball}`), `${row.manager} must install the local tarball`);
+      assert.equal(install.argv.includes('--prefer-online'), false, `${row.manager} must not pass --prefer-online`);
+    }
+  } finally {
+    env.temp.remove();
+  }
+});
+
 test('plugin compatibility skips an incompatible DSH engine range before install', async () => {
   const env = makeHome();
   try {
@@ -735,7 +801,7 @@ test('mounts the HTTP routes on a Connection registry', async () => {
     const statusResponse = await routes.get('GET /api/twinsearth/timemachine/status')({ method: 'GET' });
     const status = await statusResponse.json();
     assert.equal(status.ok, true);
-    assert.equal(status.version, '0.2.8');
+    assert.equal(status.version, '0.2.9');
     assert.equal(status.profile, env.profile);
 
     const statsResponse = await routes.get('GET /api/twinsearth/timemachine/stats')({ method: 'GET' });

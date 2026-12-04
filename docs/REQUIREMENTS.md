@@ -136,3 +136,11 @@ node scripts/host-menu-patch.mjs --app-asar "D:\DSH\resources\app.asar" --restor
 - [x] 新增 `file:` 依赖归一化单测
 - [x] 在真实 DSH 客户端上验证“修复后卸载/升级插件”全链路（IM2A profile 已手工修复并复核 5 个包与 lock 一致）
 - [x] GitHub 与 npm 发布 `0.2.8`（2026-12-04）：[GitHub Release](https://github.com/TwinsEarth/TimeMachine-dsh-plugin/releases/tag/v0.2.8) / [npm](https://www.npmjs.com/package/@twinsearth/timemachine-dsh-plugin/v/0.2.8)
+
+### 0.2.9 第三方插件安装参数兼容
+
+- [x] 移除 pnpm 安装命令中的 `--prefer-online`，兼容 DSH 自带 pnpm `11.28.5`
+- [x] npm 兜底分支同步移除该参数
+- [x] 在线 `name@latest` 与本地 `file:<tarball>` 两条路径共用修复
+- [x] 新增 pnpm/npm 双分支本地 tarball 回归测试
+- [ ] 在真实 DSH 客户端上安装 `0.2.9` 并验证插件设置页（需发布或提供本地包）
