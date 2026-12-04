@@ -214,17 +214,20 @@ node scripts/host-menu-patch.mjs --app-asar "D:\DSH\resources\app.asar" --restor
 
 ```powershell
 # 先在 DSH 客户端菜单「应用 -> 管理 dsh 命令」安装 CLI（如果尚未安装）
-# 从 npm 安装（推荐）
-dsh plugin --profile web add @twinsearth/timemachine-dsh-plugin@0.2.2
+# 从 npm 安装最新版（推荐；插件市场会识别这一行）
+dsh plugin --profile web add @twinsearth/timemachine-dsh-plugin
 
-# 桌面客户端 profile 名为 desktop 时
-dsh plugin --profile desktop add @twinsearth/timemachine-dsh-plugin@0.2.2
+# 需要固定版本时
+dsh plugin --profile web add @twinsearth/timemachine-dsh-plugin@0.2.8
+
+# 桌面客户端 profile 名为 desktop 时，把 web 换成 desktop
+dsh plugin --profile desktop add @twinsearth/timemachine-dsh-plugin
 ```
 
 离线安装可使用 GitHub Release 或本地 tarball：
 
 ```powershell
-dsh plugin --profile desktop add "file:E:\path\to\twinsearth-timemachine-dsh-plugin-0.2.2.tgz"
+dsh plugin --profile desktop add "file:E:\path\to\twinsearth-timemachine-dsh-plugin-0.2.8.tgz"
 ```
 
 如果 `dsh` 不在 PATH，也可以直接用 profile 目录里的 pnpm 安装，但安装后必须手动把包名加入 `profiles/desktop/package.json` 的 `dsh.profile.bundles`，否则 Loader 不会加载：
