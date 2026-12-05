@@ -4,6 +4,8 @@
 [![npm](https://img.shields.io/npm/v/@twinsearth/timemachine-dsh-plugin.svg)](https://www.npmjs.com/package/@twinsearth/timemachine-dsh-plugin)
 [![DSH](https://img.shields.io/badge/DSH-0.2.x-111827)](https://github.com/deepseek-ai/deepseek-harness)
 
+本项目授权 [DSH Plugin](https://dsh-plugin.org/) 收录本仓库，并在该站展示插件信息。
+
 DSH 一键还原点（Time Machine）。它把 DSH 客户端的会话、工作区、配置与插件清单打包成一个可迁移的还原点，并在需要时把整台机器上的 DSH 恢复成还原点里的样子。
 
 - 版本：`0.2.9`
