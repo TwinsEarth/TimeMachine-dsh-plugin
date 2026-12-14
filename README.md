@@ -2,14 +2,14 @@
 
 [![CI](https://github.com/TwinsEarth/TimeMachine-dsh-plugin/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/TwinsEarth/TimeMachine-dsh-plugin/actions/workflows/ci.yml)
 [![npm](https://img.shields.io/npm/v/@twinsearth/timemachine-dsh-plugin.svg)](https://www.npmjs.com/package/@twinsearth/timemachine-dsh-plugin)
-[![DSH](https://img.shields.io/badge/DSH-0.2.x-111827)](https://github.com/deepseek-ai/deepseek-harness)
+[![DSH](https://img.shields.io/badge/DSH-0.2.x%20%7C%200.3.x-111827)](https://github.com/deepseek-ai/deepseek-harness)
 
 本项目授权 [DSH Plugin](https://dsh-plugin.org/) 收录本仓库，并在该站展示插件信息。
 
 DSH 一键还原点（Time Machine）。它把 DSH 客户端的会话、工作区、配置与插件清单打包成一个可迁移的还原点，并在需要时把整台机器上的 DSH 恢复成还原点里的样子。
 
-- 版本：`0.2.9`
-- 宿主：DeepSeek Harness（DSH）桌面客户端 `0.2.x`
+- 版本：`0.3.0`
+- 宿主：DeepSeek Harness（DSH）桌面客户端 `0.2.x` / `0.3.x`（含 `0.3.0-rc.2`）
 - 平台：Windows / macOS / Linux（Windows 默认目录，macOS/Linux 由用户选择目录）
 - 许可：MIT
 
@@ -220,7 +220,7 @@ node scripts/host-menu-patch.mjs --app-asar "D:\DSH\resources\app.asar" --restor
 dsh plugin --profile web add @twinsearth/timemachine-dsh-plugin
 
 # 需要固定版本时
-dsh plugin --profile web add @twinsearth/timemachine-dsh-plugin@0.2.9
+dsh plugin --profile web add @twinsearth/timemachine-dsh-plugin@0.3.0
 
 # 桌面客户端 profile 名为 desktop 时，把 web 换成 desktop
 dsh plugin --profile desktop add @twinsearth/timemachine-dsh-plugin
@@ -229,7 +229,7 @@ dsh plugin --profile desktop add @twinsearth/timemachine-dsh-plugin
 离线安装可使用 GitHub Release 或本地 tarball：
 
 ```powershell
-dsh plugin --profile desktop add "file:E:\path\to\twinsearth-timemachine-dsh-plugin-0.2.9.tgz"
+dsh plugin --profile desktop add "file:E:\path\to\twinsearth-timemachine-dsh-plugin-0.3.0.tgz"
 ```
 
 如果 `dsh` 不在 PATH，也可以直接用 profile 目录里的 pnpm 安装，但安装后必须手动把包名加入 `profiles/desktop/package.json` 的 `dsh.profile.bundles`，否则 Loader 不会加载：

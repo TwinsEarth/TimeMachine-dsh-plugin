@@ -221,6 +221,13 @@ npm run pack-check
 - `local tarball installs use supported flags for pnpm and npm`：本地 tarball 分别走 pnpm 主路径和 npm 兜底，断言 spec 为 `file:<tarball>`，且两条命令都不包含 `--prefer-online`。
 - 真实 DSH 客户端安装 `0.2.9` 后的插件设置页仍需人工验收。
 
+### 3.19 0.3.0 适配 DSH 0.3.0-rc.2（自动化通过）
+
+- `npm test` 40/40、`npm run check` 31/31、`npm run pack-check` 通过。
+- `the published engines.dsh range admits every DSH 0.2.x and 0.3.x runtime`：断言 `0.2.0`、`0.2.3-alpha.3`、`0.2.9`、`0.3.0-rc.2`、`0.3.0`、`0.3.99` 全部满足 `engines.dsh`，`0.4.0` 被拒绝。
+- 运行时验证（隔离 `DSH_HOME`，DSH CLI `0.3.0-rc.2`）：`--dump-config` 正确合成 `timemachine` 层；Web UI 启动后 `GET /api/twinsearth/timemachine/health` 返回 `{"ok":true,"plugin":"timemachine","version":"0.3.0","mounted":true}`；`__DSH_BOOT__` 清单包含 `@twinsearth/timemachine-dsh-plugin/client.js`。
+- 真实 DSH `0.3.0` 桌面端的设置页与侧栏入口仍需人工验收。
+
 ## 4. 待人工验收
 
 - 安装 tarball 到真实 DSH profile `desktop` 后：

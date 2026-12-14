@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.3.0 — 2026-12-15
+
+### 适配 DSH 0.3.0（以 `dsh-v0.3.0-rc.2` 为基线）
+
+- `engines.dsh` 从 `>=0.2.0 <0.3.0` 放宽到 `>=0.2.0 <0.4.0`：既覆盖 `0.3.0-rc.*` 预发布（SemVer 中预发布低于同号正式版，必须先满足下界），也覆盖 `0.3.0` 正式版与后续 `0.3.x`，同时继续接受 `0.2.x`。
+- 在 DSH `0.3.0-rc.2` 运行时实测：`connection.fetch.register({path, methods, requestBody, fetch})` 路由契约未变，`/api/twinsearth/timemachine/health` 返回 `{"ok":true,"plugin":"timemachine","version":"0.3.0","mounted":true}`；`__DSH_BOOT__` 清单仍按裸包名编入 `@twinsearth/timemachine-dsh-plugin/client.js`。
+- 客户端座位与服务名核对一致：`slots.inject` / `slots.register`、`settings.general.item`、`sidebar.panellist`、`main`，以及 `layout`、`uiWorkspace`、`sessions`。
+- 会话与工作区布局核对一致：`sessions/--<project-key>--/<session>/session.v4.jsonl.zstd`（格式版本 4）、`workspaces` 域单元 `version: 2`。
+- 0.3.0 的三份升级指南（`client-ui-rewind-removed`、`cua-bundle-retired`、`cua-native-cleanup`）涉及的 rewind 与 CUA bundle 均不在本插件依赖范围内，无需迁移。
+
+### 验证
+
+- `npm test` 40/40；`npm run check` 与 `npm run pack-check` 通过。
+- 隔离 `DSH_HOME` 下用 0.3.0-rc.2 CLI 装载：`--dump-config` 层顺序正确，Web UI 正常启动，健康检查路由 200。
+
 ## 0.2.9 — 2026-12-04
 
 ### 修复第三方插件还原时安装命令被 pnpm 11 拒绝

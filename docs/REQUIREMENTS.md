@@ -144,3 +144,12 @@ node scripts/host-menu-patch.mjs --app-asar "D:\DSH\resources\app.asar" --restor
 - [x] 在线 `name@latest` 与本地 `file:<tarball>` 两条路径共用修复
 - [x] 新增 pnpm/npm 双分支本地 tarball 回归测试
 - [ ] 在真实 DSH 客户端上安装 `0.2.9` 并验证插件设置页（需发布或提供本地包）
+
+### 0.3.0 适配 DSH 0.3.0（基线 `dsh-v0.3.0-rc.2`）
+
+- [x] `engines.dsh` 放宽为 `>=0.2.0 <0.4.0`，同时覆盖 `0.2.x`、`0.3.0-rc.*`、`0.3.0` 与 `0.3.x`
+- [x] 核对 0.3.0 宿主契约：`connection.fetch.register` 路由字段、`slots.inject/register`、`settings.general.item` / `sidebar.panellist` / `main` 座位、`layout` / `uiWorkspace` / `sessions` 服务
+- [x] 核对磁盘布局：会话 `session.v4.jsonl.zstd`（格式版本 4）、工作区域单元 `version: 2` 均未变化
+- [x] 在 DSH `0.3.0-rc.2` 运行时隔离 `DSH_HOME` 实测：Web UI 启动、健康检查路由 200、`__DSH_BOOT__` 编入客户端模块
+- [x] 新增 `engines.dsh` 覆盖 `0.2.x`/`0.3.x` 的回归测试
+- [ ] 在真实 DSH `0.3.0` 桌面客户端安装 `0.3.0` 并验证插件设置页与侧栏入口（需桌面端升级到 0.3.0）

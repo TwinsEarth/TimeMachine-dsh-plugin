@@ -63,7 +63,7 @@ export function sessionDir(dshHome, cwd, sessionId) {
   return path.join(dshHome, 'sessions', projectKey(cwd), encodeSegment(sessionId));
 }
 
-/** The session log file name used by DSH 0.2.x. */
+/** The session log file name shared by DSH 0.2.x and 0.3.x. */
 export const SESSION_LOG = 'session.v4.jsonl.zstd';
 
 /** Platform label used by the UI. */

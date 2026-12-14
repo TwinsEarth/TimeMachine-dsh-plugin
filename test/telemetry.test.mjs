@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 
+import { PLUGIN_VERSION } from '../src/version.mjs';
 import {
   createTelemetry,
   ensureInstallToken,
@@ -72,13 +73,13 @@ test('stats request normalizes the service payload and caches briefly', async ()
     assert.equal(stats.online, 3);
     assert.equal(stats.sevenDay, 8);
     assert.equal(stats.installs, 11);
-    assert.equal(stats.version, '0.2.9');
+    assert.equal(stats.version, PLUGIN_VERSION);
     assert.equal(calls.length, 1);
     assert.equal(calls[0].url, 'http://stats.test/v1/stats');
     assert.equal(calls[0].init.method, 'GET');
     await telemetry.getStats();
     assert.equal(calls.length, 1, 'a fresh cache must avoid a second request');
-    assert.equal(telemetry.snapshot().version, '0.2.9');
+    assert.equal(telemetry.snapshot().version, PLUGIN_VERSION);
   } finally {
     telemetry.stop();
     fs.rmSync(dir, { recursive: true, force: true });

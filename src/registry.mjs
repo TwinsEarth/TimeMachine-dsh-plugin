@@ -13,7 +13,7 @@ function isObject(value) {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
 
-/** A mutable registry document with the shape DSH 0.2.x writes. */
+/** A mutable registry document with the shape DSH 0.2.x–0.3.x writes. */
 export function registryDocument(raw) {
   const base = isObject(raw) ? JSON.parse(JSON.stringify(raw)) : {};
   if (!isObject(base.unit)) base.unit = { name: 'workspace', version: 2 };

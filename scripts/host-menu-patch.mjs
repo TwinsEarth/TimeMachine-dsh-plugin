@@ -2,7 +2,7 @@
 /**
  * DSH native application-menu integration.
  *
- * DSH 0.2.x builds the Windows/macOS application menu inside
+ * DSH 0.2.x–0.3.x build the Windows/macOS application menu inside
  * `resources/app.asar/lib/main.js`. Plugins cannot append to that menu through
  * Cordis slots, so this opt-in host patch inserts one item directly after
  * "Developer tools" and points it at the plugin's `window` hook.

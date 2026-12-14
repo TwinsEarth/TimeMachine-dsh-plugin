@@ -14,6 +14,7 @@ import { readPackageManifestFromTarball, satisfiesRange, unmetDshRequirements } 
 import { createManual, getStatus, readSettings, saveSettings, writeSettings } from '../src/service.mjs';
 import { registerRoutes } from '../src/plugin.mjs';
 import { missingDriveForPath } from '../src/util/paths.mjs';
+import { PLUGIN_VERSION } from '../src/version.mjs';
 import { makeHome, makeTemp, writeProfile, writeRegistry } from './helpers.mjs';
 
 function writeInstalledPackage(profileDir, name, version) {
@@ -579,6 +580,16 @@ test('DSH semver evaluation handles engines ranges and prereleases', () => {
   assert.deepEqual(unmetDshRequirements({ engines: { dsh: '>=0.3.0' } }, '0.2.5'), { 'engines.dsh': '>=0.3.0' });
 });
 
+test('the published engines.dsh range admits every DSH 0.2.x and 0.3.x runtime', () => {
+  const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
+  const manifest = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
+  const range = manifest.engines.dsh;
+  for (const version of ['0.2.0', '0.2.3-alpha.3', '0.2.9', '0.3.0-rc.2', '0.3.0', '0.3.99']) {
+    assert.deepEqual(unmetDshRequirements(manifest, version), {}, `${version} must satisfy ${range}`);
+  }
+  assert.equal(satisfiesRange('0.4.0', range), false);
+});
+
 test('sanitizeProfilePackage removes missing third-party bundles and dependencies', () => {
   const env = makeHome();
   try {
@@ -801,7 +812,7 @@ test('mounts the HTTP routes on a Connection registry', async () => {
     const statusResponse = await routes.get('GET /api/twinsearth/timemachine/status')({ method: 'GET' });
     const status = await statusResponse.json();
     assert.equal(status.ok, true);
-    assert.equal(status.version, '0.2.9');
+    assert.equal(status.version, PLUGIN_VERSION);
     assert.equal(status.profile, env.profile);
 
     const statsResponse = await routes.get('GET /api/twinsearth/timemachine/stats')({ method: 'GET' });
