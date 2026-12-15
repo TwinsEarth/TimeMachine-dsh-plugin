@@ -581,8 +581,7 @@ test('DSH semver evaluation handles engines ranges and prereleases', () => {
 });
 
 test('the published engines.dsh range admits every DSH 0.2.x and 0.3.x runtime', () => {
-  const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
-  const manifest = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
+  const manifest = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
   const range = manifest.engines.dsh;
   for (const version of ['0.2.0', '0.2.3-alpha.3', '0.2.9', '0.3.0-rc.2', '0.3.0', '0.3.99']) {
     assert.deepEqual(unmetDshRequirements(manifest, version), {}, `${version} must satisfy ${range}`);
