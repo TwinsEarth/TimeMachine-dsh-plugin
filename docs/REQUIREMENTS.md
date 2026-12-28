@@ -153,3 +153,15 @@ node scripts/host-menu-patch.mjs --app-asar "D:\DSH\resources\app.asar" --restor
 - [x] 在 DSH `0.3.0-rc.2` 运行时隔离 `DSH_HOME` 实测：Web UI 启动、健康检查路由 200、`__DSH_BOOT__` 编入客户端模块
 - [x] 新增 `engines.dsh` 覆盖 `0.2.x`/`0.3.x` 的回归测试
 - [ ] 在真实 DSH `0.3.0` 桌面客户端安装 `0.3.0` 并验证插件设置页与侧栏入口（需桌面端升级到 0.3.0）
+
+### 0.4.0 适配 DSH 0.4.0（基线 `dsh-v0.4.0-rc.1`）
+
+- [x] `engines.dsh` 放宽为 `>=0.2.0 <0.5.0`，同时覆盖 `0.2.x`、`0.3.x`、`0.4.0-rc.*`、`0.4.0` 与 `0.4.x`
+- [x] `normalizeRegistry` 支持 workspace 域 version 3：目录取自 `tables.environments[defaultEnvironmentId].resources[0]`，version 2 行内 `path` 保持兼容
+- [x] `mergeRegistry` 按目标 `workspace.json` 版本写入：v3 写 `defaultEnvironmentId` + `environments`（不再写 `path`），v2 保持旧结构
+- [x] `planRestore` 用规范化后的路径匹配已有工作区，v3 下复用指向同一目录的工作区
+- [x] `applyRestore` 写入后校验 v3 的 environment 存在且主目录等于目标路径
+- [x] 还原点记录：v3 home 的 `point.workspaces[].path` 与会话 `workspace_path` / `workspace_id` 来自 environments
+- [x] 新增 version 3 夹具与测试：规范化、合并（幂等 / v2 不受影响）、创建还原点、`/status`、计划/应用还原（复用已有工作区、新建 environment）
+- [x] 在 DSH `0.4.0-rc.1` 运行时隔离 `DSH_HOME` 实测：Web UI 启动、`/health` 200（`version: 0.4.0`）、`/status` 200；真实 `workspaceRegistry` 一键还原 `live_registration.ok=true`，宿主落盘 version 3 `workspace.json`
+- [ ] 在真实 DSH `0.4.0` 桌面客户端安装 `0.4.0` 并验证插件设置页与侧栏入口（需桌面端升级到 0.4.0）

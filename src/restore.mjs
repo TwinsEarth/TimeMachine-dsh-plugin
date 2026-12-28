@@ -188,17 +188,19 @@ export function planRestore(input) {
 
   const workspacePlan = [];
   const usedTargetIds = new Set(Object.keys(targetDocument.tables.workspaces));
+  // Reuse a live workspace with the same directory. Version 3 documents keep the
+  // directory in `tables.environments`, so match through the normalized rows.
+  const existingIdByPath = new Map();
+  for (const workspace of targetRegistry.workspaces) {
+    if (typeof workspace.path === 'string' && workspace.path !== '') {
+      existingIdByPath.set(pathKeyForTarget(workspace.path), workspace.id);
+    }
+  }
   for (const workspace of workspacesBySource.values()) {
     if (!isAbsoluteForPlatform(workspace.target_path)) {
       return { ok: false, reason_code: RESTORE_CODES.PATH_INVALID, detail: `${workspace.source_path}: mapped path ${workspace.target_path} is not absolute` };
     }
-    let existingId = null;
-    for (const [id, row] of Object.entries(targetDocument.tables.workspaces)) {
-      if (isObject(row) && typeof row.path === 'string' && pathKeyForTarget(row.path) === pathKeyForTarget(workspace.target_path)) {
-        existingId = id;
-        break;
-      }
-    }
+    const existingId = existingIdByPath.get(pathKeyForTarget(workspace.target_path)) ?? null;
     const sourceId = workspace.source_id;
     const canReuseSource = typeof sourceId === 'string' && sourceId !== '' && !usedTargetIds.has(sourceId);
     const targetId = existingId ?? (canReuseSource ? sourceId : randomUUID());
@@ -479,11 +481,24 @@ export function applyRestore(plan, options = {}) {
       if (!isObject(registry)) verifyErrors.push('workspace.json is not a JSON object after restore');
       else {
         const rows = registry?.tables?.workspaces ?? {};
+        const environments = isObject(registry?.tables?.environments) ? registry.tables.environments : {};
+        const usesEnvironments = Number(registry?.unit?.version) === 3;
         for (const workspace of plan.workspaces ?? []) {
           const row = rows[workspace.target_id];
           if (!isObject(row)) verifyErrors.push(`workspace ${workspace.target_id} is missing`);
-          else for (const id of workspace.session_ids) {
-            if (!Array.isArray(row.sessionIds) || !row.sessionIds.includes(id)) verifyErrors.push(`workspace ${workspace.target_id} is missing session ${id}`);
+          else {
+            for (const id of workspace.session_ids) {
+              if (!Array.isArray(row.sessionIds) || !row.sessionIds.includes(id)) verifyErrors.push(`workspace ${workspace.target_id} is missing session ${id}`);
+            }
+            if (usesEnvironments) {
+              const environmentId = typeof row.defaultEnvironmentId === 'string' ? row.defaultEnvironmentId : '';
+              const environment = isObject(environments[environmentId]) ? environments[environmentId] : null;
+              const mainDirectory = Array.isArray(environment?.resources) ? environment.resources[0] : null;
+              if (environment === null) verifyErrors.push(`workspace ${workspace.target_id} names missing environment ${environmentId}`);
+              else if (!isObject(mainDirectory) || mainDirectory.kind !== 'dir' || pathKeyForTarget(mainDirectory.path ?? '') !== pathKeyForTarget(workspace.target_path)) {
+                verifyErrors.push(`workspace ${workspace.target_id} main directory does not match ${workspace.target_path}`);
+              }
+            }
           }
         }
         for (const session of plan.sessions ?? []) {

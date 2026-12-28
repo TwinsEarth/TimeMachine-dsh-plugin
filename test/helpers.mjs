@@ -97,6 +97,40 @@ export function writeRegistry(home, workspaces) {
   return file;
 }
 
+/** Workspace domain version 3 (DSH 0.4.0+): directories live in `tables.environments`. */
+export function writeRegistryV3(home, workspaces) {
+  const ids = workspaces.map((row) => row.id);
+  const environmentIdFor = (row) => row.environmentId ?? `env-${row.id}`;
+  const document = {
+    unit: { name: 'workspace', version: 3 },
+    global: {
+      initialized: true,
+      ...(ids.length > 0 ? { defaultWorkspaceId: ids[0] } : {}),
+      workspaceIds: ids,
+      archivedSessionIds: workspaces.flatMap((row) => row.archived ?? []),
+      pinnedSessionIds: workspaces.flatMap((row) => row.pinned ?? []),
+    },
+    tables: {
+      workspaces: Object.fromEntries(workspaces.map((row) => [row.id, {
+        title: row.title,
+        defaultEnvironmentId: environmentIdFor(row),
+        sessionIds: row.sessionIds,
+        createdAt: '2026-01-01T00:00:00.000Z',
+        updatedAt: '2026-01-02T00:00:00.000Z',
+      }])),
+      environments: Object.fromEntries(workspaces.map((row) => [environmentIdFor(row), {
+        resources: Array.isArray(row.resources) ? row.resources : [{ kind: 'dir', path: row.path }],
+        createdAt: '2026-01-01T00:00:00.000Z',
+        updatedAt: '2026-01-02T00:00:00.000Z',
+      }])),
+    },
+  };
+  const file = path.join(home, 'storages', 'workspace.json');
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, `${JSON.stringify(document, null, 2)}\n`);
+  return file;
+}
+
 export function writeState(home, name, value) {
   const file = path.join(home, 'storages', name);
   fs.mkdirSync(path.dirname(file), { recursive: true });

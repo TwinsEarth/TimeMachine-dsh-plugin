@@ -228,6 +228,21 @@ npm run pack-check
 - 运行时验证（隔离 `DSH_HOME`，DSH CLI `0.3.0-rc.2`）：`--dump-config` 正确合成 `timemachine` 层；Web UI 启动后 `GET /api/twinsearth/timemachine/health` 返回 `{"ok":true,"plugin":"timemachine","version":"0.3.0","mounted":true}`；`__DSH_BOOT__` 清单包含 `@twinsearth/timemachine-dsh-plugin/client.js`。
 - 真实 DSH `0.3.0` 桌面端的设置页与侧栏入口仍需人工验收。
 
+### 3.20 0.4.0 适配 DSH 0.4.0-rc.1（自动化 + 隔离运行时通过）
+
+- `npm test` 46/46、`npm run check` 31/31、`npm run pack-check` 通过。
+- `normalizes workspace domain version 3 rows through their environment`：v3 行通过 `environments[defaultEnvironmentId].resources[0]` 得到主目录，`version=3`；v2 行仍取 `path`。
+- `mergeRegistry writes version 3 rows with environments into a version 3 document`：v3 目标写入行不带 `path`、带 `defaultEnvironmentId`，新 environment 为 `resources:[{kind:'dir',path}]`，已有 environment 不变；二次合并幂等；v2 目标不加 `environments` 表。
+- `creates a restore point from a DSH 0.4 version 3 home with workspace paths from environments`：`point.workspaces[0].path` 与会话 `workspace_path` 均为 v3 主目录。
+- `service status reports workspaces from a version 3 registry`：`/status` 的 `workspaces[].path` 与 `sessions` 正确。
+- `plans and applies a restore into a DSH 0.4 version 3 workspace registry`：v3 目标中同目录工作区被复用（`is_new=false`、不新增 environment），写入后 version 3、行无 `path`、归档会话进入 `archivedSessionIds`。
+- `adds a new environment when a version 3 registry has no workspace for the restored path`：写入新 environment 与 v3 行，`defaultWorkspaceId` 设为该工作区。
+- `the published engines.dsh range admits every DSH 0.2.x through 0.4.x runtime`：断言 `0.2.0`、`0.2.3-alpha.3`、`0.2.9`、`0.3.0-rc.2`、`0.3.0`、`0.3.99`、`0.4.0-rc.1`、`0.4.0`、`0.4.99` 全部满足 `engines.dsh`，`0.5.0` 被拒绝。
+- 运行时验证（隔离 `DSH_HOME`，DSH CLI `0.4.0-rc.1`，安装 0.4.0 tarball）：`--dump-config` 合成 `timemachine` 层；Web UI 启动后 `GET /api/twinsearth/timemachine/health` 返回 `{"ok":true,"plugin":"timemachine","version":"0.4.0","mounted":true}`，`/status` 200。
+- 隔离 home 一键还原（`POST /restore`）：空 version 3 注册表 → `live_registration.ok=true`、`restart_required=false`，宿主 `workspaceRegistry` 落盘 `workspace.json` 为 version 3（`defaultEnvironmentId` + `environments`），`/status` 显示 1 个工作区、2 个会话；同一还原点再次还原复用该工作区（仍 1 个工作区、1 个 environment）。
+- 离线写入 v3 `workspace.json` 后重启 0.4.0-rc.1：启动无报错，宿主接受该 v3 文档。
+- 真实 DSH `0.4.0` 桌面端的设置页与侧栏入口仍需人工验收。
+
 ## 4. 待人工验收
 
 - 安装 tarball 到真实 DSH profile `desktop` 后：

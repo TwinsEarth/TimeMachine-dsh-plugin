@@ -30,9 +30,41 @@ export const CREDENTIAL_NAMES = new Set([
   'device.json',
 ]);
 
-/** Normalize the two registry shapes DSH has shipped: object map and array. */
+/**
+ * Normalize the `environments` table introduced by the workspace domain
+ * version 3 (DSH 0.4.0+). Each record holds `resources`, whose first entry is
+ * the workspace's main directory.
+ */
+export function normalizeEnvironments(document) {
+  const table = document?.tables?.environments;
+  const entries = Array.isArray(table)
+    ? table.map((value) => [typeof value?.id === 'string' ? value.id : '', value])
+    : table !== null && typeof table === 'object'
+      ? Object.entries(table)
+      : [];
+  const environments = {};
+  for (const [id, value] of entries) {
+    if (id === '' || value === null || typeof value !== 'object') continue;
+    const resources = (Array.isArray(value.resources) ? value.resources : [])
+      .filter((resource) => resource !== null && typeof resource === 'object' && resource.kind === 'dir' && typeof resource.path === 'string')
+      .map((resource) => ({ kind: 'dir', path: resource.path }));
+    environments[id] = {
+      resources,
+      createdAt: value.createdAt ?? null,
+      updatedAt: value.updatedAt ?? null,
+    };
+  }
+  return environments;
+}
+
+/**
+ * Normalize the registry shapes DSH has shipped: object map (v2 and v3) and
+ * legacy array. In v3 a workspace's directory lives in the environment its
+ * `defaultEnvironmentId` names, not on the row itself.
+ */
 export function normalizeRegistry(raw) {
   const document = raw !== null && typeof raw === 'object' ? raw : {};
+  const environments = normalizeEnvironments(document);
   const table = document?.tables?.workspaces;
   const rows = Array.isArray(table)
     ? table
@@ -41,18 +73,28 @@ export function normalizeRegistry(raw) {
       : [];
   const workspaces = rows
     .filter((row) => row !== null && typeof row === 'object')
-    .map((row) => ({
-      id: typeof row.id === 'string' ? row.id : '',
-      path: typeof row.path === 'string' ? row.path : '',
-      title: typeof row.title === 'string' ? row.title : '',
-      sessionIds: Array.isArray(row.sessionIds) ? row.sessionIds.filter((id) => typeof id === 'string') : [],
-      createdAt: row.createdAt ?? null,
-      updatedAt: row.updatedAt ?? null,
-    }))
+    .map((row) => {
+      const defaultEnvironmentId = typeof row.defaultEnvironmentId === 'string' ? row.defaultEnvironmentId : '';
+      const environmentPath = defaultEnvironmentId !== ''
+        ? (environments[defaultEnvironmentId]?.resources?.[0]?.path ?? '')
+        : '';
+      const rowPath = typeof row.path === 'string' ? row.path : '';
+      return {
+        id: typeof row.id === 'string' ? row.id : '',
+        path: rowPath !== '' ? rowPath : environmentPath,
+        title: typeof row.title === 'string' ? row.title : '',
+        sessionIds: Array.isArray(row.sessionIds) ? row.sessionIds.filter((id) => typeof id === 'string') : [],
+        createdAt: row.createdAt ?? null,
+        updatedAt: row.updatedAt ?? null,
+        defaultEnvironmentId: defaultEnvironmentId === '' ? null : defaultEnvironmentId,
+      };
+    })
     .filter((row) => row.id !== '');
   const global = document?.global !== null && typeof document?.global === 'object' ? document.global : {};
   return {
     document,
+    version: Number(document?.unit?.version) === 3 ? 3 : 2,
+    environments,
     workspaces,
     defaultWorkspaceId: typeof global.defaultWorkspaceId === 'string' ? global.defaultWorkspaceId : null,
     workspaceIds: Array.isArray(global.workspaceIds) ? global.workspaceIds.filter((id) => typeof id === 'string') : [],

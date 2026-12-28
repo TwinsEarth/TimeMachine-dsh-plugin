@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.4.0 — 2026-12-28
+
+### 适配 DSH 0.4.0（以 `dsh-v0.4.0-rc.1` 为基线）
+
+- `engines.dsh` 从 `>=0.2.0 <0.4.0` 放宽到 `>=0.2.0 <0.5.0`：覆盖 `0.4.0-rc.*` 预发布、`0.4.0` 正式版与后续 `0.4.x`，同时继续接受 `0.2.x`、`0.3.x`。
+- 适配 0.4.0 的 workspace 存储域 version 3（升级指南 `workspace-environment` / `workspace-identity-by-id` / `workspace-client-environments`）：
+  - `normalizeRegistry` 识别 `unit.version: 3`，工作区目录从 `tables.environments[defaultEnvironmentId].resources[0]`（`kind: 'dir'`）读取主目录；version 2 的行内 `path` 继续兼容，并新增 `environments` / `version` 字段。
+  - `registryDocument` / `mergeRegistry` 按目标 `workspace.json` 的版本原样写入：目标是 version 3 时新工作区生成 `defaultEnvironmentId`（UUID）并在 `tables.environments` 写入 `resources: [{kind:'dir', path}]`，工作区行不再带 `path`；目标是 version 2（或文件不存在）时保持旧结构，0.4.0 启动时由宿主自行迁移，0.3.x 也不会读到无法识别的 version 3 文件。
+  - `planRestore` 改为通过规范化后的工作区路径匹配已有工作区，version 3 下指向同一目录的工作区会被复用（不重复新建、不新增 environment）。
+  - `applyRestore` 写入后校验 version 3：工作区行的 `defaultEnvironmentId` 必须指向存在的 environment，且主目录等于还原目标路径。
+  - `registrySummary` 新增 `version` 字段。
+- 备份与还原点：version 3 的 home 创建还原点时，`point.workspaces[].path` 与会话的 `workspace_path` / `workspace_id` 来自 environments（此前 version 3 没有行内 `path`，会导致工作区路径为空）。
+- 会话日志仍为 `session.v4.jsonl.zstd`（格式版本 4），新增的 `environment/change` 事件不影响解析与字节级还原。
+- 0.4.0 其余升级指南（cordis 事件选项 `ctx.on/once` 第三参、`ctx.associate` 键名分隔符 `:`、`session-directory-readers`、rewind / CUA / 模型目录等）不在本插件依赖范围内，无需迁移。
+
+### 验证
+
+- `npm test` 46/46；`npm run check` 31/31；`npm run pack-check` 通过。新增 version 3 夹具与测试：规范化、合并（含 v3 幂等与 v2 不写入 environments）、创建还原点、`/status`、计划/应用还原（复用已有工作区与新建 environment 两条路径）。
+- 隔离 `DSH_HOME` 下用 0.4.0-rc.1 CLI 装载 0.4.0 tarball：`--dump-config` 合成 `timemachine` 层；Web UI 启动后 `GET /api/twinsearth/timemachine/health` 返回 `{"ok":true,"plugin":"timemachine","version":"0.4.0","mounted":true}`，`/status` 200。
+- 0.4.0-rc.1 运行时实测一键还原（空 version 3 注册表 → 新工作区）：`live_registration.ok=true`、`restart_required=false`，宿主 `workspaceRegistry` 自己落盘的 `workspace.json` 为 version 3（`defaultEnvironmentId` + `environments`），`/status` 显示 1 个工作区、2 个会话；对同一还原点再次还原复用该工作区（仍是 1 个工作区、1 个 environment）。
+- 离线写入 version 3 `workspace.json` 后重启 0.4.0-rc.1：启动无报错，宿主正常读取该 v3 文档；在 0.4.0-rc.1 隔离 home 创建还原点，工作区路径与会话 `workspace_path` 均从 environments 正确取得。
+- 真实 DSH `0.4.0` 桌面端的设置页与侧栏入口仍需人工验收。
+
 ## 0.3.0 — 2026-12-15
 
 ### 适配 DSH 0.3.0（以 `dsh-v0.3.0-rc.2` 为基线）
