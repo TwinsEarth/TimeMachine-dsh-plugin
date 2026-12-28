@@ -39,9 +39,9 @@ jobs:
           node-version: '24'
           registry-url: 'https://registry.npmjs.org'
 
-      - name: Upgrade npm for trusted publishing (>= 11.5.1)
-        run: npm install -g npm@latest
-
+      # Node 24 bundles npm >= 11.5.1, the minimum for OIDC trusted publishing.
+      # Do not upgrade npm here: npm 12 changes `npm pack --json` output and
+      # breaks scripts/pack-check.mjs.
       - name: Show versions
         run: node --version && npm --version
 
