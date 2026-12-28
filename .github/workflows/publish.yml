@@ -1,0 +1,65 @@
+name: Publish
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Expected package.json version (e.g. 0.4.0); leave empty to skip the check'
+        required: false
+        default: ''
+        type: string
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  publish:
+    name: Publish to npm (OIDC trusted publishing)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Prepare SHA-256 repository
+        shell: bash
+        run: |
+          git init --object-format=sha256 .
+          git config --global init.defaultObjectFormat sha256
+
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          # This repository uses Git SHA-256 object IDs. Fetch a branch name
+          # instead of the 64-character event SHA, which checkout@v4 truncates.
+          ref: ${{ github.ref_name }}
+          repository: ${{ github.repository }}
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          registry-url: 'https://registry.npmjs.org'
+
+      - name: Upgrade npm for trusted publishing (>= 11.5.1)
+        run: npm install -g npm@latest
+
+      - name: Show versions
+        run: node --version && npm --version
+
+      - name: Verify version
+        if: ${{ inputs.version != '' }}
+        run: |
+          ACTUAL=$(node -p "require('./package.json').version")
+          echo "package.json version: $ACTUAL (expected ${{ inputs.version }})"
+          test "$ACTUAL" = "${{ inputs.version }}"
+
+      - name: Test
+        run: npm test
+
+      - name: Static checks
+        run: npm run check
+
+      - name: Package checks
+        run: npm run pack-check
+
+      - name: Publish
+        run: npm publish --access public --provenance
